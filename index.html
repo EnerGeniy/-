@@ -41,6 +41,17 @@
             inset: 0;
             z-index: 0;
         }
+        /* Фоновое видео камеры при включении режима "Камера" (экономный режим по умолчанию выключен) */
+        #camera-feed {
+            position: fixed;
+            inset: 0;
+            width: 100%;
+            height: 100%;
+            object-fit: cover;
+            z-index: 0;
+            display: none;
+            pointer-events: none;
+        }
         #dom-overlay {
             position: fixed;
             inset: 0;
@@ -77,6 +88,9 @@
     </style>
 </head>
 <body>
+
+    <!-- Опциональный видеопоток камеры (выключен по умолчанию для экономии батареи и нагрева) -->
+    <video id="camera-feed" playsinline autoplay muted></video>
 
     <!-- 3D Холст Three.js / WebXR -->
     <div id="canvas-container"></div>
@@ -132,7 +146,7 @@
         
         <!-- 1. МИНИМАЛЬНАЯ ВЕРХНЯЯ СТРОКА СТАТУСА (не перекрывает обзор) -->
         <div class="pointer-auto mx-auto w-full max-w-md flex flex-col items-center gap-1">
-            <div class="bg-slate-950/65 backdrop-blur-md border border-white/15 rounded-full px-3 py-1 flex items-center gap-2 text-[11px] shadow-lg max-w-full">
+            <div class="bg-slate-950/65 backdrop-blur-md border border-white/15 rounded-full px-2.5 py-1 flex items-center gap-1.5 text-[11px] shadow-lg max-w-full">
                 <span id="confidence-dot" class="w-2 h-2 rounded-full bg-slate-500 shrink-0"></span>
                 <span id="confidence-text" class="font-bold tabular-nums text-slate-200 shrink-0">0%</span>
                 <span class="text-white/25">|</span>
@@ -140,6 +154,9 @@
                 <span id="badge-third-plane" class="hidden font-semibold text-emerald-300 shrink-0">• Потолок</span>
                 <span class="text-white/25">|</span>
                 <span id="guidance-text" class="text-slate-300 truncate">Наведите на угол</span>
+                <button id="btn-camera-toggle" type="button" class="ml-auto shrink-0 rounded-full px-2 py-0.5 text-[10px] font-bold border transition-all bg-slate-800/90 text-slate-300 border-white/15 hover:bg-slate-700" title="Переключить видеопоток камеры">
+                    Без камеры
+                </button>
             </div>
         </div>
 
@@ -221,6 +238,8 @@
         const badgeCornerType = document.getElementById('badge-corner-type');
         const badgeThirdPlane = document.getElementById('badge-third-plane');
         const guidanceText = document.getElementById('guidance-text');
+        const btnCameraToggle = document.getElementById('btn-camera-toggle');
+        const cameraFeedEl = document.getElementById('camera-feed');
 
         // Плавающие 3D-метки углов на дугах
         const badgeWallWall = document.getElementById('badge-wall-wall');
@@ -245,6 +264,8 @@
             bindingMode: 'vertical', // 'vertical' | '3d' | 'manual'
             isFrozen: false,
             isSimulator: false,
+            cameraEnabled: false, // По умолчанию без камеры — меньше нагрев и расход батареи
+            cameraStream: null,
             manualStep: 1, // 1 = захват Стены 1, 2 = Стена 1 зафиксирована, наведение на Стену 2
             pinnedWall1: {
                 active: false,
@@ -254,7 +275,7 @@
             },
             angleHistory: [],
             simAngleDeg: 90.0,
-            simShowCeiling: true
+            simShowCeiling: false // По умолчанию 3-й сканер выключен, пока потолок/пол реально не попал в луч
         };
 
         // =========================================================================
@@ -326,7 +347,7 @@
         const planes = {
             left: createPlaneSlot(),
             right: createPlaneSlot(),
-            third: { ...createPlaneSlot(), label: null }
+            third: { ...createPlaneSlot(), label: null, freshHitCount: 0 }
         };
 
         function createPlaneSlot() {
@@ -819,30 +840,30 @@
         }
 
         function computeWallAngle(posA, normA, posB, normB) {
-            const dot = THREE.MathUtils.clamp(normA.dot(normB), -1, 1);
-            const wallAngleDeg = 180 - THREE.MathUtils.radToDeg(Math.acos(dot));
-            const dirAB = new THREE.Vector3().subVectors(posB, posA).normalize();
-            const isInner = normA.dot(dirAB) > 0.04;
-            return { angle: wallAngleDeg, isInner };
-        }
-
-        // Ориентация сканирующей группы на стене (локальный Y = нормаль стены, локальный Z = мировая вертикаль)
+        // Ориентация сканирующей группы на стене:
+        // Вертикальные линии с красными точками строго привязаны к мировой вертикали [0, 1, 0]
+        // (работают как лазерный уровень без вращения от наклона экрана или шумов локальной матрицы)
         function orientWallScanZone(groupMesh, center, normal) {
             groupMesh.visible = true;
             groupMesh.position.copy(center);
 
             const n = normal.clone().normalize();
-            // Ось вдоль стены по горизонтали
-            let tangentX = new THREE.Vector3().crossVectors(_up, n);
-            if (tangentX.lengthSq() < 1e-4) {
-                tangentX.set(1, 0, 0);
+            // Строгая мировая вертикаль, спроецированная на плоскость стены
+            const worldVertical = _up.clone();
+            worldVertical.addScaledVector(n, -worldVertical.dot(n));
+            if (worldVertical.lengthSq() < 1e-5) {
+                worldVertical.set(0, 1, 0);
             } else {
-                tangentX.normalize();
+                worldVertical.normalize();
             }
-            // Ось вдоль стены по вертикали
-            const tangentZ = new THREE.Vector3().crossVectors(n, tangentX).normalize();
 
-            const basis = new THREE.Matrix4().makeBasis(tangentX, n, tangentZ);
+            // Горизонтальная ось вдоль стены (перпендикулярна нормали и мировой вертикали)
+            const horizontalAxis = new THREE.Vector3().crossVectors(worldVertical, n).normalize();
+            // Пересчитываем строгую вертикальную ось ортогонально горизонтали и нормали
+            const strictVerticalAxis = new THREE.Vector3().crossVectors(n, horizontalAxis).normalize();
+
+            // Локальные оси группы: X = горизонталь стены, Y = нормаль наружу, Z = строгая вертикаль
+            const basis = new THREE.Matrix4().makeBasis(horizontalAxis, n, strictVerticalAxis);
             groupMesh.quaternion.setFromRotationMatrix(basis);
         }
 
@@ -1166,53 +1187,54 @@
             // Автоматический 3-й овал (Потолок / Пол) + две дуги к стенам (как на эскизе)
             if (planes.third.active && planes.third.label && wall1Center && wall2Center) {
                 const wallsMid = new THREE.Vector3().addVectors(wall1Center, wall2Center).multiplyScalar(0.5);
-                orientHorizontalScanZone(visuals.scanThird, planes.third.center, planes.third.normal, wallsMid);
-
-                const resL3 = computeWallAngle(wall1Center, planes.left.normal, planes.third.center, planes.third.normal);
-                const resR3 = computeWallAngle(wall2Center, planes.right.normal, planes.third.center, planes.third.normal);
-
-                badgeThirdPlane.textContent = `• ${planes.third.label}`;
-                badgeThirdPlane.classList.remove('hidden');
-
-                valLeftThird.textContent = resL3.angle.toFixed(1) + '°';
-                valRightThird.textContent = resR3.angle.toFixed(1) + '°';
-
-                // Дуги от левой и правой стен к потолку/полу
-                const isCeiling = planes.third.label === 'Потолок';
-                const bendL = new THREE.Vector3(0.05, isCeiling ? -0.04 : 0.04, 0);
-                const bendR = new THREE.Vector3(-0.05, isCeiling ? -0.04 : 0.04, 0);
-
-                updateConnectingArc(visuals.arcLeftThird, wall1Center, planes.third.center, bendL);
-                updateConnectingArc(visuals.arcRightThird, wall2Center, planes.third.center, bendR);
-
-                positionBadgeAt3DPoint(badgeLeftThird, visuals.arcLeftThird.userData.midPoint, activeCamera);
-                positionBadgeAt3DPoint(badgeRightThird, visuals.arcRightThird.userData.midPoint, activeCamera);
-            } else {
-                visuals.scanThird.visible = false;
-                visuals.arcLeftThird.visible = false;
-                visuals.arcRightThird.visible = false;
-                badgeThirdPlane.classList.add('hidden');
-                badgeLeftThird.style.opacity = '0';
-                badgeRightThird.style.opacity = '0';
+        // 10. УПРАВЛЕНИЕ 4 КНОПКАМИ НИЖНЕЙ ПАНЕЛИ И ПЕРЕКЛЮЧАТЕЛЕМ КАМЕРЫ
+        // =========================================================================
+        async function setCameraEnabled(enable) {
+            if (!enable) {
+                appState.cameraEnabled = false;
+                if (appState.cameraStream) {
+                    appState.cameraStream.getTracks().forEach((track) => track.stop());
+                    appState.cameraStream = null;
+                }
+                cameraFeedEl.srcObject = null;
+                cameraFeedEl.style.display = 'none';
+                btnCameraToggle.textContent = 'Без камеры';
+                btnCameraToggle.className = 'ml-auto shrink-0 rounded-full px-2 py-0.5 text-[10px] font-bold border transition-all bg-slate-800/90 text-slate-300 border-white/15 hover:bg-slate-700';
+                return;
             }
 
-            // Верхний индикатор уверенности
-            const q = evaluateQuality(currentMainAngle);
-            confidenceText.textContent = q.score + '%';
-            guidanceText.textContent = q.hint;
+            try {
+                if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+                    guidanceText.textContent = 'Камера недоступна в браузере';
+                    return;
+                }
+                const stream = await navigator.mediaDevices.getUserMedia({
+                    video: {
+                        facingMode: { ideal: 'environment' },
+                        width: { ideal: 1280 },
+                        height: { ideal: 720 }
+                    },
+                    audio: false
+                });
+                appState.cameraStream = stream;
+                appState.cameraEnabled = true;
+                cameraFeedEl.srcObject = stream;
+                cameraFeedEl.style.display = 'block';
+                await cameraFeedEl.play().catch(() => {});
 
-            if (q.score >= 80) {
-                confidenceDot.className = 'w-2 h-2 rounded-full bg-emerald-400 shadow-[0_0_8px_#34d399] shrink-0';
-            } else if (q.score >= 45) {
-                confidenceDot.className = 'w-2 h-2 rounded-full bg-amber-400 shadow-[0_0_8px_#fbbf24] shrink-0';
-            } else {
-                confidenceDot.className = 'w-2 h-2 rounded-full bg-slate-500 shrink-0';
+                btnCameraToggle.textContent = 'Камера ВКЛ';
+                btnCameraToggle.className = 'ml-auto shrink-0 rounded-full px-2 py-0.5 text-[10px] font-bold border transition-all bg-emerald-500/25 text-emerald-300 border-emerald-400/40 hover:bg-emerald-500/35';
+            } catch (err) {
+                await setCameraEnabled(false);
+                guidanceText.textContent = 'Доступ к камере отклонен';
             }
         }
 
-        // =========================================================================
-        // 10. УПРАВЛЕНИЕ 4 КНОПКАМИ НИЖНЕЙ ПАНЕЛИ
-        // =========================================================================
+        btnCameraToggle.addEventListener('click', () => {
+            if (navigator.vibrate) navigator.vibrate(20);
+            setCameraEnabled(!appState.cameraEnabled);
+        });
+
         modeButtons.forEach((btn) => {
             btn.addEventListener('click', () => {
                 if (navigator.vibrate) navigator.vibrate(20);
@@ -1295,6 +1317,7 @@
         // =========================================================================
         function startSimulatorMode() {
             appState.isSimulator = true;
+            appState.simShowCeiling = false; // Третий сканер включается только когда потолок/пол в кадре
             introScreen.classList.add('hidden');
             domOverlay.classList.remove('hidden');
             domOverlay.classList.add('flex');
@@ -1312,6 +1335,7 @@
             simCeilingMesh = new THREE.Mesh(new THREE.PlaneGeometry(2.4, 2.4), ceilMat);
             simCeilingMesh.rotation.x = Math.PI / 2;
             simCeilingMesh.position.set(0, 0.56, -0.35);
+            simCeilingMesh.visible = false;
 
             simGroup.add(simWallLeftMesh);
             simGroup.add(simWallRightMesh);
@@ -1320,19 +1344,35 @@
             camera.position.set(0, 0.05, 1.35);
             camera.lookAt(0, 0.08, -0.35);
 
-            // Горизонтальный свайп меняет угол стен (65°–165°), двойной тап включает/выключает потолок
+            // Горизонтальный свайп меняет угол стен (65°–165°), вертикальный свайп вверх включает потолок в кадре
             let touchStartX = 0;
+            let touchStartY = 0;
+            let movedDist = 0;
             window.addEventListener('pointerdown', (e) => {
                 if (e.target.closest('.pointer-auto')) return;
                 touchStartX = e.clientX;
+                touchStartY = e.clientY;
+                movedDist = 0;
             });
             window.addEventListener('pointermove', (e) => {
-                if (!appState.isSimulator || touchStartX === 0 || appState.isFrozen) return;
+                if (!appState.isSimulator || touchStartX === 0) return;
                 const dx = e.clientX - touchStartX;
+                const dy = e.clientY - touchStartY;
+                movedDist += Math.hypot(dx, dy);
                 touchStartX = e.clientX;
-                appState.simAngleDeg = THREE.MathUtils.clamp(appState.simAngleDeg + dx * 0.25, 65, 165);
+                touchStartY = e.clientY;
+                if (!appState.isFrozen) {
+                    appState.simAngleDeg = THREE.MathUtils.clamp(appState.simAngleDeg + dx * 0.25, 65, 165);
+                }
             });
-            window.addEventListener('pointerup', () => { touchStartX = 0; });
+            window.addEventListener('pointerup', () => {
+                if (appState.isSimulator && movedDist < 8) {
+                    appState.simShowCeiling = !appState.simShowCeiling;
+                    simCeilingMesh.visible = appState.simShowCeiling;
+                }
+                touchStartX = 0;
+                touchStartY = 0;
+            });
 
             renderer.setAnimationLoop(renderSimulator);
         }
@@ -1341,6 +1381,7 @@
             const halfAngleRad = THREE.MathUtils.degToRad(appState.simAngleDeg / 2);
             const apexZ = -0.45;
             const wallWidth = 1.6;
+            simCeilingMesh.visible = appState.simShowCeiling;
 
             simWallLeftMesh.rotation.y = Math.PI / 2 - halfAngleRad;
             simWallLeftMesh.position.set(
@@ -1362,6 +1403,7 @@
                 _camPos.copy(camera.position);
 
                 const castSimCluster = (offsets, targetMesh) => {
+                    if (!targetMesh.visible) return [];
                     const hits = [];
                     offsets.forEach((off) => {
                         const dir = new THREE.Vector3(off.x, off.y, -1).normalize();
@@ -1378,15 +1420,23 @@
 
                 const simLeftHits = castSimCluster(CLUSTER_OFFSETS.left, simWallLeftMesh);
                 const simRightHits = castSimCluster(CLUSTER_OFFSETS.right, simWallRightMesh);
-                const simTopHits = castSimCluster(CLUSTER_OFFSETS.top, simCeilingMesh);
+                const simTopHits = appState.simShowCeiling
+                    ? castSimCluster(CLUSTER_OFFSETS.top, simCeilingMesh)
+                    : [];
 
                 fitClusterPlane(simLeftHits, _camPos, planes.left);
                 fitClusterPlane(simRightHits, _camPos, planes.right);
 
-                if (fitClusterPlane(simTopHits, _camPos, planes.third)) {
+                // Строгая проверка наличия свежих попаданий по потолку/полу (минимум 2 луча в пределах 3.2 м)
+                const validCeilingHits = simTopHits.filter((h) => h.pos.distanceTo(_camPos) <= 3.2);
+                if (appState.simShowCeiling && validCeilingHits.length >= 2 && fitClusterPlane(validCeilingHits, _camPos, planes.third)) {
                     planes.third.label = 'Потолок';
+                    planes.third.freshHitCount = validCeilingHits.length;
                 } else {
                     planes.third.active = false;
+                    planes.third.label = null;
+                    planes.third.hits = [];
+                    planes.third.freshHitCount = 0;
                 }
             }
 
