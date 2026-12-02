@@ -7,7 +7,7 @@
     <script src="https://cdn.tailwindcss.com"></script>
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@500;600;700;800&display=swap" rel="stylesheet">
 
     <!-- Импорт Three.js r158 -->
     <script type="importmap">
@@ -29,7 +29,7 @@
             width: 100%;
             height: 100dvh;
             overflow: hidden;
-            background-color: #070b14;
+            background-color: #060911;
             color: #f8fafc;
             font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
             user-select: none;
@@ -46,8 +46,8 @@
             inset: 0;
             z-index: 10;
             pointer-events: none;
-            padding-top: env(safe-area-inset-top, 12px);
-            padding-bottom: env(safe-area-inset-bottom, 16px);
+            padding-top: max(env(safe-area-inset-top, 8px), 8px);
+            padding-bottom: max(env(safe-area-inset-bottom, 12px), 12px);
         }
         .pointer-auto {
             pointer-events: auto;
@@ -55,15 +55,24 @@
         .tabular-nums {
             font-variant-numeric: tabular-nums;
         }
-        /* Плавное свечение индикаторов */
-        .glow-blue {
-            box-shadow: 0 0 24px rgba(59, 130, 246, 0.35);
+        /* Плавающие AR-метки углов прямо на дугах в 3D */
+        .ar-arc-badge {
+            position: fixed;
+            left: 0;
+            top: 0;
+            transform: translate3d(-9999px, -9999px, 0);
+            will-change: transform;
+            pointer-events: none;
+            z-index: 15;
+            text-shadow: 0 2px 10px rgba(0, 0, 0, 0.9), 0 0 2px rgba(0, 0, 0, 1);
+            transition: opacity 0.15s ease;
         }
-        .glow-emerald {
-            box-shadow: 0 0 24px rgba(16, 185, 129, 0.35);
-        }
-        .glow-amber {
-            box-shadow: 0 0 24px rgba(245, 158, 11, 0.35);
+        .ar-arc-pill {
+            background: rgba(8, 13, 24, 0.68);
+            backdrop-filter: blur(8px);
+            -webkit-backdrop-filter: blur(8px);
+            border: 1px solid rgba(255, 255, 255, 0.22);
+            box-shadow: 0 4px 16px rgba(0, 0, 0, 0.45);
         }
     </style>
 </head>
@@ -73,156 +82,124 @@
     <div id="canvas-container"></div>
 
     <!-- Стартовый экран -->
-    <div id="intro-screen" class="fixed inset-0 z-50 bg-[#070b14] flex flex-col justify-between p-6 pt-12 pb-10 overflow-y-auto">
+    <div id="intro-screen" class="fixed inset-0 z-50 bg-[#060911] flex flex-col justify-between p-6 pt-12 pb-10 overflow-y-auto">
         <div class="max-w-md mx-auto w-full my-auto text-center">
-            <div class="w-20 h-20 mx-auto rounded-3xl bg-gradient-to-br from-blue-500/20 to-cyan-500/10 border border-blue-400/30 flex items-center justify-center mb-5 shadow-[0_0_40px_rgba(37,99,235,0.25)]">
-                <svg class="w-10 h-10 text-blue-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.75" d="M14 10l-2 1m0 0l-2-1m2 1v2.5M20 7l-2 1m2-1l-2-1m2 1v2.5M14 4l-2-1-2 1M4 7l2-1M4 7l2 1M4 7v2.5M12 21l-2-1m2 1l2-1m-2 1v-2.5M6 18l-2-1v-2.5M18 18l2-1v-2.5"></path>
+            <div class="w-16 h-16 mx-auto rounded-2xl bg-blue-500/15 border border-blue-400/30 flex items-center justify-center mb-4 shadow-[0_0_30px_rgba(37,99,235,0.25)]">
+                <svg class="w-8 h-8 text-blue-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8" d="M14 10l-2 1m0 0l-2-1m2 1v2.5M20 7l-2 1m2-1l-2-1m2 1v2.5M14 4l-2-1-2 1M4 7l2-1M4 7l2 1M4 7v2.5M12 21l-2-1m2 1l2-1m-2 1v-2.5M6 18l-2-1v-2.5M18 18l2-1v-2.5"></path>
                 </svg>
             </div>
 
-            <h1 class="text-2xl sm:text-3xl font-extrabold tracking-tight text-white mb-2">
+            <h1 class="text-2xl font-extrabold tracking-tight text-white mb-2">
                 AR Угломер Pro 3D
             </h1>
-            <p class="text-slate-400 text-sm leading-relaxed mb-6">
-                Кластерный LiDAR-сканер (5+5 лучей) с пространственной сеткой, линией пересечения плоскостей и анализом бликов плитки.
+            <p class="text-slate-400 text-xs leading-relaxed mb-5">
+                Безрамочный сканер углов на базе LiDAR: 9 лучей на плоскость, линии сканирования с красными маркерами, автозахват потолка/пола и дуги углов прямо в кадре.
             </p>
 
-            <!-- Краткая памятка по точности -->
-            <div class="bg-slate-900/90 border border-slate-800 rounded-2xl p-4 text-left space-y-2.5 mb-6 text-xs text-slate-300">
-                <div class="flex items-start gap-2.5">
-                    <span class="text-cyan-400 font-bold mt-0.5">●</span>
-                    <span><b>Видимые точки лазера:</b> 5 точек на каждой стене. Следите, чтобы кластеры не попадали на швы плитки.</span>
+            <div class="bg-slate-900/90 border border-slate-800 rounded-2xl p-3.5 text-left space-y-2 mb-5 text-xs text-slate-300">
+                <div class="flex items-start gap-2">
+                    <span class="text-red-400 font-bold">●</span>
+                    <span><b>Линии с красными точками:</b> Показывают плоскость сканирования каждой стены и потолка.</span>
                 </div>
-                <div class="flex items-start gap-2.5">
-                    <span class="text-blue-400 font-bold mt-0.5">▦</span>
-                    <span><b>Сетка 60×60 см:</b> Визуально проверьте, что ячейки (10 см) лежат параллельно плитке.</span>
+                <div class="flex items-start gap-2">
+                    <span class="text-cyan-400 font-bold">◠</span>
+                    <span><b>Углы на дугах:</b> Значения (угол и спил ÷2) отображаются прямо на дугах между плоскостями.</span>
                 </div>
-                <div class="flex items-start gap-2.5">
-                    <span class="text-emerald-400 font-bold mt-0.5">↕</span>
-                    <span><b>Привязка стен:</b> Режим «Вертикаль (90°)» убирает ошибки наклона на глянцевом керамограните.</span>
+                <div class="flex items-start gap-2">
+                    <span class="text-blue-400 font-bold">⬭</span>
+                    <span><b>4 кнопки снизу:</b> Овальная кнопка фиксации + 3 режима привязки (Вертикаль, 3D, Шаг 1→2).</span>
                 </div>
             </div>
 
-            <div id="xr-warning" class="hidden bg-amber-950/70 border border-amber-500/40 text-amber-200 p-3.5 rounded-2xl mb-5 text-xs leading-relaxed">
-                WebXR AR недоступен в текущем браузере. На iPhone откройте страницу через <b>WebXR Viewer</b>, либо запустите 3D-симулятор для проверки интерфейса.
+            <div id="xr-warning" class="hidden bg-amber-950/75 border border-amber-500/40 text-amber-200 p-3 rounded-xl mb-4 text-[11px] leading-relaxed">
+                WebXR AR недоступен в текущем браузере. На iPhone откройте страницу через <b>WebXR Viewer</b> или запустите 3D-симулятор.
             </div>
         </div>
 
-        <div class="max-w-md mx-auto w-full space-y-3">
-            <button id="btn-start-ar" class="hidden w-full bg-blue-600 hover:bg-blue-500 active:scale-[0.98] text-white font-bold py-4 px-6 rounded-2xl text-base shadow-[0_0_25px_rgba(37,99,235,0.45)] transition-all">
+        <div class="max-w-md mx-auto w-full space-y-2.5">
+            <button id="btn-start-ar" class="hidden w-full bg-blue-600 hover:bg-blue-500 active:scale-[0.98] text-white font-bold py-3.5 px-6 rounded-2xl text-base shadow-[0_0_24px_rgba(37,99,235,0.45)] transition-all">
                 Запустить LiDAR-сканер
             </button>
-            <button id="btn-start-sim" class="w-full bg-slate-800 hover:bg-slate-700 active:scale-[0.98] text-slate-200 font-semibold py-3.5 px-6 rounded-2xl text-sm border border-slate-700 transition-all">
-                Демо-симулятор угла (без камеры)
+            <button id="btn-start-sim" class="w-full bg-slate-800 hover:bg-slate-700 active:scale-[0.98] text-slate-200 font-semibold py-3 px-6 rounded-2xl text-xs border border-slate-700 transition-all">
+                Демо-симулятор угла (стены + потолок)
             </button>
         </div>
     </div>
 
     <!-- Интерфейс поверх камеры / симулятора (DOM Overlay) -->
-    <div id="dom-overlay" class="hidden flex-col justify-between w-full h-full px-3.5 py-2">
+    <div id="dom-overlay" class="hidden flex-col justify-between w-full h-full px-2.5">
         
-        <!-- ВЕРХНЯЯ ПАНЕЛЬ: Показания, качество и режимы привязки -->
-        <div class="pointer-auto mx-auto w-full max-w-md space-y-2">
-            
-            <!-- Карточка измерений -->
-            <div class="bg-slate-950/80 backdrop-blur-xl border border-white/15 rounded-3xl p-3.5 shadow-2xl">
+        <!-- 1. МИНИМАЛЬНАЯ ВЕРХНЯЯ СТРОКА СТАТУСА (не перекрывает обзор) -->
+        <div class="pointer-auto mx-auto w-full max-w-md flex flex-col items-center gap-1">
+            <div class="bg-slate-950/65 backdrop-blur-md border border-white/15 rounded-full px-3 py-1 flex items-center gap-2 text-[11px] shadow-lg max-w-full">
+                <span id="confidence-dot" class="w-2 h-2 rounded-full bg-slate-500 shrink-0"></span>
+                <span id="confidence-text" class="font-bold tabular-nums text-slate-200 shrink-0">0%</span>
+                <span class="text-white/25">|</span>
+                <span id="badge-corner-type" class="font-semibold text-blue-300 shrink-0">Поиск стен</span>
+                <span id="badge-third-plane" class="hidden font-semibold text-emerald-300 shrink-0">• Потолок</span>
+                <span class="text-white/25">|</span>
+                <span id="guidance-text" class="text-slate-300 truncate">Наведите на угол</span>
+            </div>
+        </div>
+
+        <!-- 2. ПЛАВАЮЩИЕ МЕТКИ УГЛОВ НА 3D-ДУГАХ -->
+        <!-- Главный угол: Стена — Стена (дуга снизу между овалами) -->
+        <div id="badge-wall-wall" class="ar-arc-badge opacity-0">
+            <div class="ar-arc-pill rounded-2xl px-3 py-1 text-center">
+                <div class="flex items-baseline justify-center gap-1.5">
+                    <span id="val-wall-wall" class="text-2xl sm:text-3xl font-extrabold text-white tabular-nums tracking-tight leading-none">90.0°</span>
+                    <span id="val-miter" class="text-xs font-bold text-cyan-300 tabular-nums">/ 45.0°</span>
+                </div>
+                <div id="dist-sub" class="text-[9px] text-slate-300/90 tabular-nums leading-tight mt-0.5">
+                    Л: -- • П: --
+                </div>
+            </div>
+        </div>
+
+        <!-- Угол: Левая стена — Потолок/Пол (дуга слева-сверху) -->
+        <div id="badge-left-third" class="ar-arc-badge opacity-0">
+            <div class="ar-arc-pill rounded-xl px-2.5 py-0.5 text-center border-emerald-400/35">
+                <span id="val-left-third" class="text-base sm:text-lg font-extrabold text-emerald-300 tabular-nums leading-none">90.0°</span>
+            </div>
+        </div>
+
+        <!-- Угол: Правая стена — Потолок/Пол (дуга справа-сверху) -->
+        <div id="badge-right-third" class="ar-arc-badge opacity-0">
+            <div class="ar-arc-pill rounded-xl px-2.5 py-0.5 text-center border-emerald-400/35">
+                <span id="val-right-third" class="text-base sm:text-lg font-extrabold text-emerald-300 tabular-nums leading-none">90.0°</span>
+            </div>
+        </div>
+
+        <!-- 3. КОМПАКТНАЯ НИЖНЯЯ ПАНЕЛЬ (4 кнопки в ряд по эскизу: овал + 3 прямоугольника) -->
+        <div class="pointer-auto mx-auto w-full max-w-md mt-auto">
+            <div class="bg-slate-950/75 backdrop-blur-xl border border-white/15 rounded-3xl p-1.5 shadow-2xl grid grid-cols-12 gap-1.5 items-stretch">
                 
-                <!-- Верхняя строка: Тип угла + Точность (Confidence) -->
-                <div class="flex items-center justify-between gap-2 mb-2">
-                    <div class="flex items-center gap-1.5 flex-wrap">
-                        <span id="badge-corner-type" class="px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-white/10 text-slate-300">
-                            Поиск стен...
-                        </span>
-                        <span id="badge-third-plane" class="hidden px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-emerald-500/20 text-emerald-300 border border-emerald-500/30">
-                            + Потолок
-                        </span>
-                    </div>
-
-                    <!-- Индикатор уверенности (0-100%) -->
-                    <div class="flex items-center gap-1.5 bg-white/5 px-2.5 py-0.5 rounded-full border border-white/10">
-                        <span id="confidence-dot" class="w-2 h-2 rounded-full bg-slate-500"></span>
-                        <span id="confidence-text" class="text-[11px] font-bold tabular-nums text-slate-300">0%</span>
-                    </div>
-                </div>
-
-                <!-- Главный угол + Спил + Дистанции -->
-                <div class="grid grid-cols-12 items-center gap-2 py-0.5">
-                    <div class="col-span-7">
-                        <div class="text-[10px] uppercase tracking-wider text-slate-400 font-semibold">
-                            Стена — Стена
-                        </div>
-                        <div id="main-angle-val" class="text-4xl sm:text-5xl font-extrabold text-white tabular-nums tracking-tight leading-none mt-1">
-                            --.-°
-                        </div>
-                    </div>
-
-                    <div class="col-span-5 text-right border-l border-white/10 pl-2.5">
-                        <div class="text-[10px] uppercase tracking-wider text-slate-400 font-semibold">
-                            Спил (÷2)
-                        </div>
-                        <div id="miter-angle-val" class="text-2xl font-bold text-cyan-400 tabular-nums leading-tight mt-0.5">
-                            --.-°
-                        </div>
-                        <div class="text-[10px] text-slate-400 tabular-nums mt-1 flex justify-end gap-2">
-                            <span id="dist-left">Л: --</span>
-                            <span id="dist-right">П: --</span>
-                        </div>
-                    </div>
-                </div>
-
-                <!-- Блок 3-й плоскости (Потолок / Пол) при автообнаружении -->
-                <div id="third-plane-box" class="hidden mt-2.5 pt-2.5 border-t border-white/10 grid grid-cols-2 gap-2">
-                    <div class="bg-white/5 rounded-xl px-2.5 py-1.5 flex items-center justify-between">
-                        <span id="lbl-left-3rd" class="text-[11px] text-slate-400">Л — Потолок</span>
-                        <span id="val-left-3rd" class="text-sm font-bold text-emerald-400 tabular-nums">--.-°</span>
-                    </div>
-                    <div class="bg-white/5 rounded-xl px-2.5 py-1.5 flex items-center justify-between">
-                        <span id="lbl-right-3rd" class="text-[11px] text-slate-400">П — Потолок</span>
-                        <span id="val-right-3rd" class="text-sm font-bold text-emerald-400 tabular-nums">--.-°</span>
-                    </div>
-                </div>
-
-                <!-- Динамическая подсказка по точности -->
-                <div id="guidance-banner" class="mt-2.5 px-3 py-1.5 rounded-xl bg-slate-900/90 border border-white/10 text-xs font-medium text-slate-300 flex items-center gap-2">
-                    <span id="guidance-icon" class="text-sm shrink-0">🎯</span>
-                    <span id="guidance-text" class="truncate">Наведите левый и правый кластеры на стены</span>
-                </div>
-            </div>
-
-            <!-- Переключатель привязки стен (3 режима) -->
-            <div class="bg-slate-950/80 backdrop-blur-xl border border-white/15 rounded-2xl p-1 grid grid-cols-3 gap-1 shadow-lg">
-                <button data-mode="vertical" class="mode-btn py-2 px-1.5 rounded-xl text-[11px] font-bold transition-all bg-blue-600 text-white shadow">
-                    Вертикаль (90°)
+                <!-- Кнопка 1 (Овальная слева): Фикс / Сброс -->
+                <button id="btn-freeze" class="col-span-4 rounded-full bg-blue-600 hover:bg-blue-500 active:scale-95 text-white font-bold py-2.5 px-2 text-xs shadow-[0_0_16px_rgba(37,99,235,0.45)] transition-all flex items-center justify-center gap-1 leading-tight">
+                    <span id="freeze-icon">❄️</span>
+                    <span id="freeze-label">Фикс</span>
                 </button>
-                <button data-mode="3d" class="mode-btn py-2 px-1.5 rounded-xl text-[11px] font-semibold text-slate-400 hover:text-white transition-all">
-                    3D Плоскости
-                </button>
-                <button data-mode="manual" class="mode-btn py-2 px-1.5 rounded-xl text-[11px] font-semibold text-slate-400 hover:text-white transition-all">
-                    Пошагово (1→2)
-                </button>
-            </div>
-        </div>
 
-        <!-- ЦЕНТРАЛЬНАЯ ЗОНА: Ориентиры наведения (не перекрывают 3D-сетки) -->
-        <div class="relative flex-1 flex items-center justify-center pointer-events-none">
-            <!-- Вертикальная ось стыка -->
-            <div class="h-28 w-[1px] bg-gradient-to-b from-transparent via-amber-400/50 to-transparent"></div>
-            <!-- Метка масштаба сетки в углу -->
-            <div class="absolute bottom-2 right-1 bg-slate-950/60 backdrop-blur-md border border-white/10 px-2.5 py-1 rounded-lg text-[10px] text-slate-300">
-                Сетка: 60×60 см (шаг 10 см)
-            </div>
-        </div>
+                <!-- Кнопка 2: Вертикаль (90°) -->
+                <button data-mode="vertical" class="mode-btn col-span-3 rounded-xl bg-white/20 text-white border border-white/25 font-bold py-2 px-1 text-[11px] leading-tight transition-all flex flex-col items-center justify-center">
+                    <span>Вертикаль</span>
+                    <span class="text-[9px] text-cyan-300 font-semibold">90°</span>
+                </button>
 
-        <!-- НИЖНЯЯ ПАНЕЛЬ: Управление фиксацией и пошаговым захватом -->
-        <div class="pointer-auto mx-auto w-full max-w-md flex gap-2">
-            <button id="btn-primary-action" class="flex-1 bg-blue-600 hover:bg-blue-500 active:scale-[0.98] text-white font-bold py-3.5 px-5 rounded-2xl text-base glow-blue transition-all flex items-center justify-center gap-2">
-                <span id="btn-action-icon">❄️</span>
-                <span id="btn-action-text">Зафиксировать угол</span>
-            </button>
-            <button id="btn-reset-manual" class="hidden bg-slate-800/90 hover:bg-slate-700 active:scale-[0.98] text-slate-200 font-semibold py-3.5 px-4 rounded-2xl text-sm border border-white/15 transition-all">
-                Сброс
-            </button>
+                <!-- Кнопка 3: 3D Плоскости -->
+                <button data-mode="3d" class="mode-btn col-span-3 rounded-xl bg-white/5 text-slate-300 hover:text-white border border-transparent font-semibold py-2 px-1 text-[11px] leading-tight transition-all flex flex-col items-center justify-center">
+                    <span>3D</span>
+                    <span class="text-[9px] text-slate-400">Плоскости</span>
+                </button>
+
+                <!-- Кнопка 4: Пошагово (1→2) -->
+                <button data-mode="manual" class="mode-btn col-span-2 rounded-xl bg-white/5 text-slate-300 hover:text-white border border-transparent font-semibold py-2 px-1 text-[11px] leading-tight transition-all flex flex-col items-center justify-center">
+                    <span>Шаг</span>
+                    <span id="manual-sub-label" class="text-[9px] text-slate-400">1→2</span>
+                </button>
+
+            </div>
         </div>
     </div>
 
@@ -238,78 +215,84 @@
         const xrWarning = document.getElementById('xr-warning');
         const domOverlay = document.getElementById('dom-overlay');
 
-        const badgeCornerType = document.getElementById('badge-corner-type');
-        const badgeThirdPlane = document.getElementById('badge-third-plane');
+        // Верхняя компактная строка статуса
         const confidenceDot = document.getElementById('confidence-dot');
         const confidenceText = document.getElementById('confidence-text');
-
-        const mainAngleVal = document.getElementById('main-angle-val');
-        const miterAngleVal = document.getElementById('miter-angle-val');
-        const distLeftEl = document.getElementById('dist-left');
-        const distRightEl = document.getElementById('dist-right');
-
-        const thirdPlaneBox = document.getElementById('third-plane-box');
-        const lblLeft3rd = document.getElementById('lbl-left-3rd');
-        const valLeft3rd = document.getElementById('val-left-3rd');
-        const lblRight3rd = document.getElementById('lbl-right-3rd');
-        const valRight3rd = document.getElementById('val-right-3rd');
-
-        const guidanceBanner = document.getElementById('guidance-banner');
-        const guidanceIcon = document.getElementById('guidance-icon');
+        const badgeCornerType = document.getElementById('badge-corner-type');
+        const badgeThirdPlane = document.getElementById('badge-third-plane');
         const guidanceText = document.getElementById('guidance-text');
 
-        const modeButtons = document.querySelectorAll('.mode-btn');
-        const btnPrimaryAction = document.getElementById('btn-primary-action');
-        const btnActionIcon = document.getElementById('btn-action-icon');
-        const btnActionText = document.getElementById('btn-action-text');
-        const btnResetManual = document.getElementById('btn-reset-manual');
+        // Плавающие 3D-метки углов на дугах
+        const badgeWallWall = document.getElementById('badge-wall-wall');
+        const valWallWall = document.getElementById('val-wall-wall');
+        const valMiter = document.getElementById('val-miter');
+        const distSub = document.getElementById('dist-sub');
 
-        // Режимы привязки: 'vertical' | '3d' | 'manual'
+        const badgeLeftThird = document.getElementById('badge-left-third');
+        const valLeftThird = document.getElementById('val-left-third');
+
+        const badgeRightThird = document.getElementById('badge-right-third');
+        const valRightThird = document.getElementById('val-right-third');
+
+        // Нижние 4 кнопки управления
+        const btnFreeze = document.getElementById('btn-freeze');
+        const freezeIcon = document.getElementById('freeze-icon');
+        const freezeLabel = document.getElementById('freeze-label');
+        const modeButtons = document.querySelectorAll('.mode-btn');
+        const manualSubLabel = document.getElementById('manual-sub-label');
+
         const appState = {
-            bindingMode: 'vertical',
+            bindingMode: 'vertical', // 'vertical' | '3d' | 'manual'
             isFrozen: false,
             isSimulator: false,
-            // Для пошагового режима (manual):
-            manualStep: 1, // 1 = наведение на Стену 1, 2 = Стена 1 закреплена, наведение на Стену 2
+            manualStep: 1, // 1 = захват Стены 1, 2 = Стена 1 зафиксирована, наведение на Стену 2
             pinnedWall1: {
                 active: false,
                 center: new THREE.Vector3(),
                 normal: new THREE.Vector3(0, 0, 1),
                 distance: 0
             },
-            // История углов для оценки временной стабильности (последние 15 кадров)
             angleHistory: [],
-            simAngleDeg: 134.0 // Начальный угол в демо-симуляторе (как на фото пользователя)
+            simAngleDeg: 90.0,
+            simShowCeiling: true
         };
 
         // =========================================================================
-        // 2. КОНФИГУРАЦИЯ КЛАСТЕРОВ ЛУЧЕЙ (5 ЛЕВЫХ, 5 ПРАВЫХ, 3 ВЕРХ, 3 НИЗ)
+        // 2. КОНФИГУРАЦИЯ КЛАСТЕРОВ ЛУЧЕЙ (7 ТОЧЕК НА СТЕНЫ, 5 НА ПОТОЛОК/ПОЛ)
         // =========================================================================
-        // Смещения в пространстве взгляда камеры (X - вправо, Y - вверх, Z = -1 вперед)
+        // Расположение лучей в пространстве взгляда камеры (X вправо, Y вверх, Z = -1)
         const CLUSTER_OFFSETS = {
             left: [
-                { x: -0.26, y:  0.00 }, // Центр левого кластера
-                { x: -0.26, y:  0.05 }, // Верх
-                { x: -0.26, y: -0.05 }, // Низ
-                { x: -0.32, y:  0.00 }, // Влево (дальше от угла)
-                { x: -0.20, y:  0.00 }  // Вправо (ближе к углу)
+                { x: -0.25, y:  0.00 }, // Центр левого овала
+                { x: -0.25, y:  0.07 },
+                { x: -0.25, y: -0.07 },
+                { x: -0.31, y:  0.04 },
+                { x: -0.31, y: -0.04 },
+                { x: -0.19, y:  0.04 },
+                { x: -0.19, y: -0.04 }
             ],
             right: [
-                { x:  0.26, y:  0.00 }, // Центр правого кластера
-                { x:  0.26, y:  0.05 }, // Верх
-                { x:  0.26, y: -0.05 }, // Низ
-                { x:  0.20, y:  0.00 }, // Влево (ближе к углу)
-                { x:  0.32, y:  0.00 }  // Вправо (дальше от угла)
+                { x:  0.25, y:  0.00 }, // Центр правого овала
+                { x:  0.25, y:  0.07 },
+                { x:  0.25, y: -0.07 },
+                { x:  0.19, y:  0.04 },
+                { x:  0.19, y: -0.04 },
+                { x:  0.31, y:  0.04 },
+                { x:  0.31, y: -0.04 }
             ],
             top: [
-                { x:  0.00, y:  0.26 },
-                { x: -0.05, y:  0.29 },
-                { x:  0.05, y:  0.29 }
+                { x:  0.00, y:  0.27 }, // Центр потолочного овала
+                { x: -0.08, y:  0.27 },
+                { x:  0.08, y:  0.27 },
+                { x: -0.04, y:  0.32 },
+                { x:  0.04, y:  0.32 }
             ],
             bottom: [
-                { x:  0.00, y: -0.26 },
-                { x: -0.05, y: -0.29 },
-                { x:  0.05, y: -0.29 }
+                { x:  0.00, y: -0.27 }, // Центр напольного овала
+                { x: -0.08, y: -0.27 },
+                { x:  0.08, y: -0.27 },
+                { x: -0.04, y: -0.32 },
+                { x:  0.04, y: -0.32 }
             ]
         };
 
@@ -317,26 +300,28 @@
         let hitSourcesInitialized = false;
 
         // =========================================================================
-        // 3. THREE.JS СЦЕНА, ЛАЗЕРНЫЕ ТОЧКИ, МЕТРИЧЕСКИЕ СЕТКИ И ЛИНИЯ СТЫКА
+        // 3. THREE.JS СЦЕНА, ПЕРСПЕКТИВНЫЕ ЛИНИИ С КРАСНЫМИ ТОЧКАМИ, ОВАЛЫ И ДУГИ
         // =========================================================================
         let scene, camera, renderer;
-        let simGroup, simWallLeftMesh, simWallRightMesh;
+        let simGroup, simWallLeftMesh, simWallRightMesh, simCeilingMesh;
 
-        // Визуальные объекты для каждого кластера
         const visuals = {
             leftDots: [],
             rightDots: [],
             thirdDots: [],
-            gridLeft: null,
-            gridRight: null,
-            gridPinned1: null,
-            gridThird: null,
-            intersectionLine: null,
-            linkLeftThird: null,
-            linkRightThird: null
+            // Группы перспективных линий с красными точками на концах + полупрозрачный серый овал (как на рисунке)
+            scanLeft: null,
+            scanRight: null,
+            scanPinned1: null,
+            scanThird: null,
+            // Линия вертикального/3D стыка стен
+            seamLine: null,
+            // 3D-дуги со стрелками между поверхностями
+            arcWallWall: null,
+            arcLeftThird: null,
+            arcRightThird: null
         };
 
-        // Сглаженные состояния плоскостей
         const SMOOTH_ALPHA = 0.25;
         const planes = {
             left: createPlaneSlot(),
@@ -350,21 +335,19 @@
                 center: new THREE.Vector3(),
                 normal: new THREE.Vector3(0, 0, 1),
                 distance: 0,
-                flatnessMm: 0,     // Отклонение точек от плоскости в мм
-                incidenceDeg: 90,  // Угол падения луча (90° = строго перпендикулярно стене)
-                validCount: 0,
-                hits: []           // Массив { pos: Vector3, norm: Vector3, isOutlier: bool }
+                flatnessMm: 0,
+                incidenceDeg: 90,
+                hits: []
             };
         }
 
-        // Временные векторы/матрицы для расчетов без нагрузки на сборщик мусора
         const _mat4 = new THREE.Matrix4();
         const _pos = new THREE.Vector3();
         const _quat = new THREE.Quaternion();
         const _scale = new THREE.Vector3();
         const _up = new THREE.Vector3(0, 1, 0);
         const _camPos = new THREE.Vector3();
-        const _camDir = new THREE.Vector3();
+        const _projVec = new THREE.Vector3();
 
         initThree();
         checkWebXR();
@@ -380,64 +363,64 @@
             renderer.xr.enabled = true;
             container.appendChild(renderer.domElement);
 
-            // Свет для демо-симулятора
-            const ambientLight = new THREE.AmbientLight(0xffffff, 0.8);
+            const ambientLight = new THREE.AmbientLight(0xffffff, 0.85);
             scene.add(ambientLight);
-            const dirLight = new THREE.DirectionalLight(0xffffff, 0.7);
+            const dirLight = new THREE.DirectionalLight(0xffffff, 0.65);
             dirLight.position.set(1, 3, 2);
             scene.add(dirLight);
 
-            // Создаем светящиеся лазерные точки для кластеров
-            // Левая стена: 5 точек (голубой/циан)
+            // Лазерные точки попадания лучей на поверхности
+            for (let i = 0; i < 7; i++) {
+                const dL = createHitDot(0x38bdf8, i === 0 ? 0.008 : 0.0055);
+                scene.add(dL);
+                visuals.leftDots.push(dL);
+
+                const dR = createHitDot(0xfb923c, i === 0 ? 0.008 : 0.0055);
+                scene.add(dR);
+                visuals.rightDots.push(dR);
+            }
             for (let i = 0; i < 5; i++) {
-                const dot = createLaserDotMesh(0x38bdf8, i === 0 ? 0.011 : 0.0075);
-                scene.add(dot);
-                visuals.leftDots.push(dot);
-            }
-            // Правая стена: 5 точек (янтарный/оранжевый для четкого отличия от левой стены)
-            for (let i = 0; i < 5; i++) {
-                const dot = createLaserDotMesh(0xfb923c, i === 0 ? 0.011 : 0.0075);
-                scene.add(dot);
-                visuals.rightDots.push(dot);
-            }
-            // Третья плоскость (потолок/пол): 3 точки (изумрудный)
-            for (let i = 0; i < 3; i++) {
-                const dot = createLaserDotMesh(0x34d399, i === 0 ? 0.010 : 0.007);
-                scene.add(dot);
-                visuals.thirdDots.push(dot);
+                const dT = createHitDot(0x34d399, i === 0 ? 0.008 : 0.0055);
+                scene.add(dT);
+                visuals.thirdDots.push(dT);
             }
 
-            // Создаем 3D метрические сетки 60×60 см (шаг 10 см = 6 делений)
-            visuals.gridLeft = createMetricWallGrid(0x38bdf8, 0.45);
-            visuals.gridRight = createMetricWallGrid(0xfb923c, 0.45);
-            visuals.gridPinned1 = createMetricWallGrid(0xa855f7, 0.55); // Фиолетовая закрепленная сетка для ручного режима
-            visuals.gridThird = createMetricWallGrid(0x34d399, 0.35);
+            // Перспективные сканирующие сетки по схеме пользователя:
+            // Левая и правая стены: 4 вертикальные линии разной высоты с красными точками на концах + серый овал по центру
+            visuals.scanLeft = createSchematicScanZone('vertical-left', 0x94a3b8);
+            visuals.scanRight = createSchematicScanZone('vertical-right', 0x94a3b8);
+            visuals.scanPinned1 = createSchematicScanZone('vertical-left', 0xa855f7);
+            // Потолок / пол: 4 горизонтальные линии разной ширины с красными точками на концах + горизонтальный серый овал
+            visuals.scanThird = createSchematicScanZone('horizontal', 0x34d399);
 
-            scene.add(visuals.gridLeft);
-            scene.add(visuals.gridRight);
-            scene.add(visuals.gridPinned1);
-            scene.add(visuals.gridThird);
+            scene.add(visuals.scanLeft);
+            scene.add(visuals.scanRight);
+            scene.add(visuals.scanPinned1);
+            scene.add(visuals.scanThird);
 
-            // Светящаяся 3D-линия пересечения двух плоскостей (реальный стык стен)
-            const interGeo = new THREE.BufferGeometry().setFromPoints([
+            // Линия пересечения стен (стык)
+            const seamGeo = new THREE.BufferGeometry().setFromPoints([
                 new THREE.Vector3(0, -1, 0),
                 new THREE.Vector3(0, 1, 0)
             ]);
-            const interMat = new THREE.LineBasicMaterial({
-                color: 0xfef08a,
+            const seamMat = new THREE.LineBasicMaterial({
+                color: 0xffffff,
                 transparent: true,
-                opacity: 0.9
+                opacity: 0.75
             });
-            visuals.intersectionLine = new THREE.Line(interGeo, interMat);
-            visuals.intersectionLine.visible = false;
-            visuals.intersectionLine.frustumCulled = false;
-            scene.add(visuals.intersectionLine);
+            visuals.seamLine = new THREE.Line(seamGeo, seamMat);
+            visuals.seamLine.visible = false;
+            visuals.seamLine.frustumCulled = false;
+            scene.add(visuals.seamLine);
 
-            // Соединительные линии к 3-й плоскости
-            visuals.linkLeftThird = createSimpleLine(0x34d399);
-            visuals.linkRightThird = createSimpleLine(0x34d399);
-            scene.add(visuals.linkLeftThird);
-            scene.add(visuals.linkRightThird);
+            // 3D-дуги со стрелками между поверхностями (как на рисунке)
+            visuals.arcWallWall = createConnectingArc(0x38bdf8);
+            visuals.arcLeftThird = createConnectingArc(0x34d399);
+            visuals.arcRightThird = createConnectingArc(0x34d399);
+
+            scene.add(visuals.arcWallWall);
+            scene.add(visuals.arcLeftThird);
+            scene.add(visuals.arcRightThird);
 
             window.addEventListener('resize', () => {
                 camera.aspect = window.innerWidth / window.innerHeight;
@@ -446,95 +429,190 @@
             });
         }
 
-        // Фабрика светящейся лазерной точки с внешним ореолом
-        function createLaserDotMesh(colorHex, radius) {
+        // Точка попадания лазера на плоскость (XZ, нормаль +Y)
+        function createHitDot(colorHex, radius) {
             const group = new THREE.Group();
-
-            // Яркое ядро
-            const coreGeo = new THREE.SphereGeometry(radius, 14, 14);
-            const coreMat = new THREE.MeshBasicMaterial({ color: 0xffffff });
-            const core = new THREE.Mesh(coreGeo, coreMat);
+            const core = new THREE.Mesh(
+                new THREE.SphereGeometry(radius, 12, 12),
+                new THREE.MeshBasicMaterial({ color: 0xffffff })
+            );
             group.add(core);
 
-            // Цветной ореол-кольцо, лежащее на стене (плоскость XZ, нормаль +Y)
-            const ringGeo = new THREE.RingGeometry(radius * 1.2, radius * 2.2, 24).rotateX(-Math.PI / 2);
-            const ringMat = new THREE.MeshBasicMaterial({
-                color: colorHex,
-                side: THREE.DoubleSide,
-                transparent: true,
-                opacity: 0.85
-            });
-            const ring = new THREE.Mesh(ringGeo, ringMat);
+            const ring = new THREE.Mesh(
+                new THREE.RingGeometry(radius * 1.15, radius * 2.0, 20).rotateX(-Math.PI / 2),
+                new THREE.MeshBasicMaterial({
+                    color: colorHex,
+                    side: THREE.DoubleSide,
+                    transparent: true,
+                    opacity: 0.85
+                })
+            );
             ring.position.y = 0.001;
             group.add(ring);
 
-            group.userData = { coreMat, ringMat, defaultColor: colorHex };
+            group.userData = { ringMat: ring.material, defaultColor: colorHex };
             group.visible = false;
             return group;
         }
 
-        // Фабрика метрической 3D-сетки 60×60 см (6×6 ячеек по 10 см) с вектором нормали
-        function createMetricWallGrid(colorHex, opacity) {
+        // Создание группы сканирования по рисунку пользователя:
+        // параллельные линии в перспективе + красные маркеры на концах + полупрозрачный серый овал по центру
+        function createSchematicScanZone(orientationType, ovalColorHex) {
             const group = new THREE.Group();
-            const size = 0.60; // 60 см
-            const divisions = 6; // Шаг 10 см
-            const half = size / 2;
-            const step = size / divisions;
 
-            const vertices = [];
-            for (let i = 0; i <= divisions; i++) {
-                const pos = -half + i * step;
-                // Линии вдоль X
-                vertices.push(-half, 0.002, pos, half, 0.002, pos);
-                // Линии вдоль Z
-                vertices.push(pos, 0.002, -half, pos, 0.002, half);
+            // 1. Полупрозрачный серый овал в центре (плоскость XZ, нормаль +Y)
+            const ovalGeo = new THREE.CircleGeometry(1, 32).rotateX(-Math.PI / 2);
+            if (orientationType === 'horizontal') {
+                ovalGeo.scale(0.14, 1, 0.055); // Вытянут по горизонтали на потолке/полу
+            } else {
+                ovalGeo.scale(0.055, 1, 0.14); // Вытянут по вертикали на стенах
+            }
+            const ovalMat = new THREE.MeshBasicMaterial({
+                color: ovalColorHex,
+                transparent: true,
+                opacity: 0.28,
+                side: THREE.DoubleSide,
+                depthWrite: false
+            });
+            const ovalMesh = new THREE.Mesh(ovalGeo, ovalMat);
+            ovalMesh.position.y = 0.002;
+            group.add(ovalMesh);
+
+            // 2. 4 параллельные перспективные линии с красными точками на концах
+            const lineVertices = [];
+            const endpointPositions = [];
+
+            if (orientationType === 'vertical-left') {
+                // От внешней (длинной) к внутренней (ближе к углу, короче)
+                const cols = [
+                    { x: -0.15, halfLen: 0.26 },
+                    { x: -0.05, halfLen: 0.22 },
+                    { x:  0.05, halfLen: 0.18 },
+                    { x:  0.14, halfLen: 0.14 }
+                ];
+                cols.forEach((c) => {
+                    lineVertices.push(c.x, 0.003, -c.halfLen, c.x, 0.003, c.halfLen);
+                    endpointPositions.push(new THREE.Vector3(c.x, 0.004, -c.halfLen));
+                    endpointPositions.push(new THREE.Vector3(c.x, 0.004,  c.halfLen));
+                });
+            } else if (orientationType === 'vertical-right') {
+                // От внутренней (ближе к углу, короче) к внешней (длинной)
+                const cols = [
+                    { x: -0.14, halfLen: 0.14 },
+                    { x: -0.05, halfLen: 0.18 },
+                    { x:  0.05, halfLen: 0.22 },
+                    { x:  0.15, halfLen: 0.26 }
+                ];
+                cols.forEach((c) => {
+                    lineVertices.push(c.x, 0.003, -c.halfLen, c.x, 0.003, c.halfLen);
+                    endpointPositions.push(new THREE.Vector3(c.x, 0.004, -c.halfLen));
+                    endpointPositions.push(new THREE.Vector3(c.x, 0.004,  c.halfLen));
+                });
+            } else {
+                // Горизонтальные линии на потолке / полу (сужаются к углу)
+                const rows = [
+                    { z: -0.15, halfLen: 0.26 },
+                    { z: -0.05, halfLen: 0.21 },
+                    { z:  0.05, halfLen: 0.16 },
+                    { z:  0.14, halfLen: 0.11 }
+                ];
+                rows.forEach((r) => {
+                    lineVertices.push(-r.halfLen, 0.003, r.z, r.halfLen, 0.003, r.z);
+                    endpointPositions.push(new THREE.Vector3(-r.halfLen, 0.004, r.z));
+                    endpointPositions.push(new THREE.Vector3( r.halfLen, 0.004, r.z));
+                });
             }
 
+            const linesGeo = new THREE.BufferGeometry();
+            linesGeo.setAttribute('position', new THREE.Float32BufferAttribute(lineVertices, 3));
+            const linesMat = new THREE.LineBasicMaterial({
+                color: 0xffffff,
+                transparent: true,
+                opacity: 0.65
+            });
+            group.add(new THREE.LineSegments(linesGeo, linesMat));
+
+            // Красные точки на концах каждой линии
+            const dotGeo = new THREE.SphereGeometry(0.006, 10, 10);
+            const dotMat = new THREE.MeshBasicMaterial({ color: 0xef4444 });
+            endpointPositions.forEach((pt) => {
+                const dot = new THREE.Mesh(dotGeo, dotMat);
+                dot.position.copy(pt);
+                group.add(dot);
+            });
+
+            group.visible = false;
+            return group;
+        }
+
+        // Создание изогнутой 3D-дуги со стрелками на концах (для соединения овалов)
+        function createConnectingArc(colorHex) {
+            const group = new THREE.Group();
+            const segments = 28;
+            const positions = new Float32Array((segments + 1) * 3);
             const geo = new THREE.BufferGeometry();
-            geo.setAttribute('position', new THREE.Float32BufferAttribute(vertices, 3));
+            geo.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+
             const mat = new THREE.LineBasicMaterial({
                 color: colorHex,
                 transparent: true,
-                opacity: opacity
+                opacity: 0.9
             });
-            const gridLines = new THREE.LineSegments(geo, mat);
-            group.add(gridLines);
+            const curveLine = new THREE.Line(geo, mat);
+            curveLine.frustumCulled = false;
+            group.add(curveLine);
 
-            // Внешняя рамка поярче для четкой границы 60×60 см
-            const borderPts = [
-                new THREE.Vector3(-half, 0.003, -half),
-                new THREE.Vector3( half, 0.003, -half),
-                new THREE.Vector3( half, 0.003,  half),
-                new THREE.Vector3(-half, 0.003,  half),
-                new THREE.Vector3(-half, 0.003, -half)
-            ];
-            const borderGeo = new THREE.BufferGeometry().setFromPoints(borderPts);
-            const borderMat = new THREE.LineBasicMaterial({
-                color: colorHex,
-                transparent: true,
-                opacity: Math.min(1, opacity + 0.35)
-            });
-            group.add(new THREE.Line(borderGeo, borderMat));
+            // Наконечники стрелок на концах дуги
+            const coneGeo = new THREE.ConeGeometry(0.011, 0.026, 12);
+            const coneMat = new THREE.MeshBasicMaterial({ color: colorHex });
+            const arrowStart = new THREE.Mesh(coneGeo, coneMat);
+            const arrowEnd = new THREE.Mesh(coneGeo, coneMat);
+            group.add(arrowStart);
+            group.add(arrowEnd);
 
-            // Стержень нормали из центра сетки (длина 8 см), чтобы видеть перпендикуляр к стене
-            const normalGeo = new THREE.BufferGeometry().setFromPoints([
-                new THREE.Vector3(0, 0, 0),
-                new THREE.Vector3(0, 0.08, 0)
-            ]);
-            const normalMat = new THREE.LineBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.9 });
-            group.add(new THREE.Line(normalGeo, normalMat));
-
+            group.userData = {
+                curveLine,
+                arrowStart,
+                arrowEnd,
+                midPoint: new THREE.Vector3()
+            };
             group.visible = false;
             return group;
         }
 
-        function createSimpleLine(colorHex) {
-            const geo = new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(), new THREE.Vector3()]);
-            const mat = new THREE.LineBasicMaterial({ color: colorHex, transparent: true, opacity: 0.65 });
-            const line = new THREE.Line(geo, mat);
-            line.visible = false;
-            line.frustumCulled = false;
-            return line;
+        // Обновление геометрии 3D-дуги между двумя точками pStart и pEnd с прогибом bendVec
+        function updateConnectingArc(arcGroup, pStart, pEnd, bendVec) {
+            arcGroup.visible = true;
+            const { curveLine, arrowStart, arrowEnd, midPoint } = arcGroup.userData;
+
+            const controlPt = new THREE.Vector3()
+                .addVectors(pStart, pEnd)
+                .multiplyScalar(0.5)
+                .add(bendVec);
+
+            const curve = new THREE.QuadraticBezierCurve3(pStart, controlPt, pEnd);
+            const pts = curve.getPoints(28);
+            const arr = curveLine.geometry.attributes.position.array;
+
+            for (let i = 0; i < pts.length; i++) {
+                arr[i * 3]     = pts[i].x;
+                arr[i * 3 + 1] = pts[i].y;
+                arr[i * 3 + 2] = pts[i].z;
+            }
+            curveLine.geometry.attributes.position.needsUpdate = true;
+
+            // Позиция середины дуги (t = 0.5) для привязки плавающего бейджа с градусами
+            curve.getPoint(0.5, midPoint);
+
+            // Стрелка в конце дуги
+            const tangentEnd = curve.getTangent(1).normalize();
+            arrowEnd.position.copy(pEnd);
+            arrowEnd.quaternion.setFromUnitVectors(_up, tangentEnd);
+
+            // Стрелка в начале дуги
+            const tangentStart = curve.getTangent(0).negate().normalize();
+            arrowStart.position.copy(pStart);
+            arrowStart.quaternion.setFromUnitVectors(_up, tangentStart);
         }
 
         // =========================================================================
@@ -590,7 +668,6 @@
             });
         }
 
-        // Регистрация 16 лучей Hit-Test (5 левых, 5 правых, 3 верхних, 3 нижних)
         function initClusterHitTestSources(session) {
             session.requestReferenceSpace('viewer').then((viewerSpace) => {
                 Object.keys(CLUSTER_OFFSETS).forEach((groupName) => {
@@ -610,7 +687,7 @@
         }
 
         // =========================================================================
-        // 5. АППРОКСИМАЦИЯ ПЛОСКОСТИ ПО КЛАСТЕРУ ТОЧЕК (RANSAC + PCA/NEWELL)
+        // 5. КЛАСТЕРНАЯ АППРОКСИМАЦИЯ ПЛОСКОСТИ (RANSAC + PCA)
         // =========================================================================
         function fitClusterPlane(rawHits, cameraPos, slot) {
             if (rawHits.length === 0) {
@@ -619,7 +696,6 @@
                 return false;
             }
 
-            // 1. Вычисляем медианный/средний центр и среднюю нормаль от ARKit
             const centroid = new THREE.Vector3();
             const avgPoseNormal = new THREE.Vector3();
 
@@ -630,23 +706,20 @@
             centroid.divideScalar(rawHits.length);
             avgPoseNormal.normalize();
 
-            // 2. Отсечение выбросов (Outlier Rejection):
-            // Если 1 из 5 точек попала в глубокий шов, за угол или на зеркало (> 2.5 см от плоскости), помечаем как выброс
+            // Отсечение выбросов (межплиточные швы / края угла > 2.2 см)
             const inliers = [];
             rawHits.forEach((h) => {
                 const distToPlane = Math.abs(h.pos.clone().sub(centroid).dot(avgPoseNormal));
                 const normalDiff = h.norm.dot(avgPoseNormal);
-                const isOutlier = (rawHits.length >= 3) && (distToPlane > 0.025 || normalDiff < 0.85);
+                const isOutlier = (rawHits.length >= 3) && (distToPlane > 0.022 || normalDiff < 0.86);
                 h.isOutlier = isOutlier;
                 if (!isOutlier) {
                     inliers.push(h);
                 }
             });
 
-            // Если отфильтровали слишком много, берем все точки
             const activeHits = inliers.length >= 2 ? inliers : rawHits;
 
-            // Пересчитываем чистый центроид по валидным точкам
             const cleanCenter = new THREE.Vector3();
             const cleanPoseNormal = new THREE.Vector3();
             activeHits.forEach((h) => {
@@ -656,7 +729,7 @@
             cleanCenter.divideScalar(activeHits.length);
             cleanPoseNormal.normalize();
 
-            // 3. Геометрическая нормаль по треугольникам из точек кластера (убирает ошибку наклона ARKit на глянцевой плитке!)
+            // Геометрическая нормаль по триангуляции кластера (убирает искажения на бликующей плитке)
             const geomNormal = new THREE.Vector3();
             if (activeHits.length >= 3) {
                 for (let i = 0; i < activeHits.length; i++) {
@@ -667,7 +740,6 @@
                             const cross = new THREE.Vector3().crossVectors(v1, v2);
                             if (cross.lengthSq() > 1e-7) {
                                 cross.normalize();
-                                // Ориентируем в ту же сторону, куда смотрит нормаль ARKit (к камере)
                                 if (cross.dot(cleanPoseNormal) < 0) cross.negate();
                                 geomNormal.add(cross);
                             }
@@ -676,34 +748,28 @@
                 }
             }
 
-            // Комбинируем геометрическую нормаль кластера и нормаль поверхности ARKit
             const finalNormal = new THREE.Vector3();
             if (geomNormal.lengthSq() > 1e-6) {
                 geomNormal.normalize();
-                // 65% вес геометрического кластера точек + 35% вес нормали ARKit для стабильности
                 finalNormal.copy(geomNormal).multiplyScalar(0.65).addScaledVector(cleanPoseNormal, 0.35).normalize();
             } else {
                 finalNormal.copy(cleanPoseNormal);
             }
 
-            // Гарантируем, что нормаль направлена в сторону камеры
             const toCam = new THREE.Vector3().subVectors(cameraPos, cleanCenter).normalize();
             if (finalNormal.dot(toCam) < 0) {
                 finalNormal.negate();
             }
 
-            // 4. Оценка плоскостности кластера (среднее отклонение в миллиметрах)
             let sumDevMeters = 0;
             activeHits.forEach((h) => {
                 sumDevMeters += Math.abs(h.pos.clone().sub(cleanCenter).dot(finalNormal));
             });
             const flatnessMm = (sumDevMeters / activeHits.length) * 1000;
 
-            // 5. Угол падения луча камеры на стену (90° = фронтально, <25° = слишком острый угол / блики)
             const cosIncidence = THREE.MathUtils.clamp(Math.abs(finalNormal.dot(toCam)), 0, 1);
             const incidenceDeg = 90 - THREE.MathUtils.radToDeg(Math.acos(cosIncidence));
 
-            // 6. Плавное EMA-сглаживание центра и нормали
             if (!slot.active) {
                 slot.center.copy(cleanCenter);
                 slot.normal.copy(finalNormal);
@@ -716,12 +782,10 @@
             slot.distance = slot.center.distanceTo(cameraPos);
             slot.flatnessMm = flatnessMm;
             slot.incidenceDeg = incidenceDeg;
-            slot.validCount = activeHits.length;
             slot.hits = rawHits;
             return true;
         }
 
-        // Извлечение попаданий из группы HitTestSource в кадре WebXR
         function collectGroupHits(frame, sources, refSpace, cameraPos) {
             const hits = [];
             for (let i = 0; i < sources.length; i++) {
@@ -733,11 +797,7 @@
                         _mat4.decompose(_pos, _quat, _scale);
                         if (_pos.distanceTo(cameraPos) <= 4.0) {
                             const norm = _up.clone().applyQuaternion(_quat).normalize();
-                            hits.push({
-                                pos: _pos.clone(),
-                                norm: norm,
-                                isOutlier: false
-                            });
+                            hits.push({ pos: _pos.clone(), norm, isOutlier: false });
                         }
                     }
                 }
@@ -746,11 +806,10 @@
         }
 
         // =========================================================================
-        // 6. МАТЕМАТИКА УГЛА, РЕЖИМЫ ПРИВЯЗКИ И ЛИНИЯ ПЕРЕСЕЧЕНИЯ ПЛОСКОСТЕЙ
+        // 6. МАТЕМАТИКА УГЛА, ОРИЕНТАЦИЯ СХЕМЫ И ПРОЕКЦИЯ 3D-БЕЙДЖЕЙ НА ЭКРАН
         // =========================================================================
         function getEffectiveNormal(rawNormal, mode) {
             if (mode === 'vertical') {
-                // Проекция нормали на горизонтальную плоскость XZ (используя вектор гравитации Y)
                 const projected = new THREE.Vector3(rawNormal.x, 0, rawNormal.z);
                 if (projected.lengthSq() > 0.04) {
                     return projected.normalize();
@@ -761,153 +820,161 @@
 
         function computeWallAngle(posA, normA, posB, normB) {
             const dot = THREE.MathUtils.clamp(normA.dot(normB), -1, 1);
-            const normalAngleDeg = THREE.MathUtils.radToDeg(Math.acos(dot));
-            // Двугранный угол между стенами
-            const wallAngleDeg = 180 - normalAngleDeg;
-
-            // Проверка: внутренний или внешний угол
+            const wallAngleDeg = 180 - THREE.MathUtils.radToDeg(Math.acos(dot));
             const dirAB = new THREE.Vector3().subVectors(posB, posA).normalize();
             const isInner = normA.dot(dirAB) > 0.04;
-
-            return {
-                angle: wallAngleDeg,
-                isInner: isInner
-            };
+            return { angle: wallAngleDeg, isInner };
         }
 
-        // Вычисление 3D-отрезка пересечения двух плоскостей (P1, N1) и (P2, N2)
-        function updatePlanesIntersectionLine(posA, normA, posB, normB) {
+        // Ориентация сканирующей группы на стене (локальный Y = нормаль стены, локальный Z = мировая вертикаль)
+        function orientWallScanZone(groupMesh, center, normal) {
+            groupMesh.visible = true;
+            groupMesh.position.copy(center);
+
+            const n = normal.clone().normalize();
+            // Ось вдоль стены по горизонтали
+            let tangentX = new THREE.Vector3().crossVectors(_up, n);
+            if (tangentX.lengthSq() < 1e-4) {
+                tangentX.set(1, 0, 0);
+            } else {
+                tangentX.normalize();
+            }
+            // Ось вдоль стены по вертикали
+            const tangentZ = new THREE.Vector3().crossVectors(n, tangentX).normalize();
+
+            const basis = new THREE.Matrix4().makeBasis(tangentX, n, tangentZ);
+            groupMesh.quaternion.setFromRotationMatrix(basis);
+        }
+
+        // Ориентация сканирующей группы на потолке/полу (направлена к центру между стенами)
+        function orientHorizontalScanZone(groupMesh, center, normal, wallMidCenter) {
+            groupMesh.visible = true;
+            groupMesh.position.copy(center);
+
+            const n = normal.clone().normalize();
+            // Направление от центра потолка к углу стен
+            const toCorner = new THREE.Vector3().subVectors(wallMidCenter, center);
+            // Проецируем на плоскость потолка
+            toCorner.addScaledVector(n, -toCorner.dot(n));
+            if (toCorner.lengthSq() < 1e-4) {
+                toCorner.set(0, 0, -1);
+            } else {
+                toCorner.normalize();
+            }
+
+            const tangentX = new THREE.Vector3().crossVectors(toCorner, n).normalize();
+            const tangentZ = new THREE.Vector3().crossVectors(n, tangentX).normalize();
+            const basis = new THREE.Matrix4().makeBasis(tangentX, n, tangentZ);
+            groupMesh.quaternion.setFromRotationMatrix(basis);
+        }
+
+        // Линия пересечения двух плоскостей
+        function updatePlanesSeamLine(posA, normA, posB, normB) {
             const lineDir = new THREE.Vector3().crossVectors(normA, normB);
             if (lineDir.lengthSq() < 0.002) {
-                visuals.intersectionLine.visible = false;
+                visuals.seamLine.visible = false;
                 return;
             }
             lineDir.normalize();
 
-            // Решаем систему для нахождения точки на линии пересечения, ближайшей к середине между центрами кластеров
             const midPoint = new THREE.Vector3().addVectors(posA, posB).multiplyScalar(0.5);
             const d1 = normA.dot(posA);
             const d2 = normB.dot(posB);
-
             const n1n2 = normA.dot(normB);
             const det = 1 - n1n2 * n1n2;
             if (Math.abs(det) < 1e-5) {
-                visuals.intersectionLine.visible = false;
+                visuals.seamLine.visible = false;
                 return;
             }
 
             const c1 = (d1 - d2 * n1n2) / det;
             const c2 = (d2 - d1 * n1n2) / det;
-
             const pointOnLine = new THREE.Vector3()
                 .addScaledVector(normA, c1)
                 .addScaledVector(normB, c2);
 
-            // Проецируем midPoint на прямую пересечения
             const t = new THREE.Vector3().subVectors(midPoint, pointOnLine).dot(lineDir);
             const closestCenter = pointOnLine.clone().addScaledVector(lineDir, t);
 
-            // Рисуем отрезок длиной 1.2 метра вдоль линии стыка стен
-            const pStart = closestCenter.clone().addScaledVector(lineDir, -0.6);
-            const pEnd = closestCenter.clone().addScaledVector(lineDir, 0.6);
+            const pStart = closestCenter.clone().addScaledVector(lineDir, -0.65);
+            const pEnd = closestCenter.clone().addScaledVector(lineDir, 0.65);
 
-            const arr = visuals.intersectionLine.geometry.attributes.position.array;
+            const arr = visuals.seamLine.geometry.attributes.position.array;
             arr[0] = pStart.x; arr[1] = pStart.y; arr[2] = pStart.z;
             arr[3] = pEnd.x;   arr[4] = pEnd.y;   arr[5] = pEnd.z;
-            visuals.intersectionLine.geometry.attributes.position.needsUpdate = true;
-            visuals.intersectionLine.visible = true;
+            visuals.seamLine.geometry.attributes.position.needsUpdate = true;
+            visuals.seamLine.visible = true;
+        }
+
+        // Проекция 3D-точки дуги в экранные координаты для плавающего HTML-бейджа
+        function positionBadgeAt3DPoint(badgeEl, worldPoint, activeCamera) {
+            _projVec.copy(worldPoint).project(activeCamera);
+            if (_projVec.z > 1) {
+                badgeEl.style.opacity = '0';
+                return;
+            }
+            const x = (_projVec.x * 0.5 + 0.5) * window.innerWidth;
+            const y = (-_projVec.y * 0.5 + 0.5) * window.innerHeight;
+
+            // Ограничиваем, чтобы бейдж не уходил за края экрана и не наезжал на верхнюю/нижнюю панель
+            const clampedX = Math.max(58, Math.min(window.innerWidth - 58, x));
+            const clampedY = Math.max(56, Math.min(window.innerHeight - 96, y));
+
+            badgeEl.style.opacity = '1';
+            badgeEl.style.transform = `translate3d(${clampedX}px, ${clampedY}px, 0) translate(-50%, -50%)`;
         }
 
         // =========================================================================
-        // 7. ОЦЕНКА КАЧЕСТВА ЗАХВАТА И ГЕНЕРАЦИЯ ПОДСКАЗОК
+        // 7. ОЦЕНКА КАЧЕСТВА ЗАХВАТА И ПОДСКАЗКИ В ВЕРХНЮЮ СТРОКУ
         // =========================================================================
-        function evaluateQualityAndHints(angleDeg) {
-            // Записываем историю последних 15 значений угла для оценки дрожания
+        function evaluateQuality(angleDeg) {
             if (angleDeg !== null && !appState.isFrozen) {
                 appState.angleHistory.push(angleDeg);
-                if (appState.angleHistory.length > 15) {
-                    appState.angleHistory.shift();
-                }
+                if (appState.angleHistory.length > 15) appState.angleHistory.shift();
             }
 
-            let jitterDeg = 0;
+            let jitter = 0;
             if (appState.angleHistory.length >= 5) {
                 const mean = appState.angleHistory.reduce((a, b) => a + b, 0) / appState.angleHistory.length;
                 const variance = appState.angleHistory.reduce((acc, v) => acc + (v - mean) ** 2, 0) / appState.angleHistory.length;
-                jitterDeg = Math.sqrt(variance);
+                jitter = Math.sqrt(variance);
             }
 
-            // Пошаговый режим
             if (appState.bindingMode === 'manual') {
                 if (appState.manualStep === 1) {
-                    if (!planes.left.active) {
-                        return { score: 0, icon: '🎯', text: 'Наведите голубой кластер на Стену 1' };
-                    }
-                    return {
-                        score: 90,
-                        icon: '📌',
-                        text: `Стена 1 готова (разброс ${planes.left.flatnessMm.toFixed(1)} мм) — нажмите «Закрепить»`
-                    };
-                } else {
-                    if (!planes.right.active) {
-                        return { score: 40, icon: '➡️', text: 'Стена 1 закреплена. Наведите оранжевый кластер на Стену 2' };
-                    }
-                    return {
-                        score: 96,
-                        icon: '✓',
-                        text: `Пошаговый замер активен (плоскость ${planes.right.flatnessMm.toFixed(1)} мм)`
-                    };
+                    return planes.left.active
+                        ? { score: 92, hint: 'Наведите на Стену 1 → нажмите «Фикс 1»' }
+                        : { score: 0, hint: 'Наведите овал на Стену 1' };
                 }
+                return planes.right.active
+                    ? { score: 96, hint: 'Стена 1 закреплена • замер Стены 2' }
+                    : { score: 45, hint: 'Наведите правый овал на Стену 2' };
             }
 
-            // Стандартные 2-кластерные режимы ('vertical' / '3d')
-            if (!planes.left.active && !planes.right.active) {
-                return { score: 0, icon: '🔍', text: 'Поводите камерой по стенам для калибровки LiDAR' };
-            }
-            if (!planes.left.active) {
-                return { score: 25, icon: '⬅️', text: 'Не видна левая стена — сдвиньте камеру левее' };
-            }
-            if (!planes.right.active) {
-                return { score: 25, icon: '➡️', text: 'Не видна правая стена — сдвиньте камеру правее' };
+            if (!planes.left.active || !planes.right.active) {
+                return { score: 0, hint: 'Поводите камерой по стенам' };
             }
 
             const maxDist = Math.max(planes.left.distance, planes.right.distance);
             const minDist = Math.min(planes.left.distance, planes.right.distance);
-            const maxFlatness = Math.max(planes.left.flatnessMm, planes.right.flatnessMm);
-            const minIncidence = Math.min(planes.left.incidenceDeg, planes.right.incidenceDeg);
+            const maxFlat = Math.max(planes.left.flatnessMm, planes.right.flatnessMm);
+            const minInc = Math.min(planes.left.incidenceDeg, planes.right.incidenceDeg);
 
-            // Расчет балла уверенности (0..100%)
             let score = 100;
-            if (maxDist > 2.2) score -= Math.min(35, (maxDist - 2.2) * 25);
+            if (maxDist > 2.3) score -= Math.min(35, (maxDist - 2.3) * 25);
             if (minDist < 0.4) score -= 25;
-            if (maxFlatness > 2.5) score -= Math.min(35, (maxFlatness - 2.5) * 8);
-            if (minIncidence < 28) score -= Math.min(35, (28 - minIncidence) * 2);
-            if (jitterDeg > 0.4) score -= Math.min(25, jitterDeg * 15);
+            if (maxFlat > 2.5) score -= Math.min(35, (maxFlat - 2.5) * 8);
+            if (minInc < 26) score -= Math.min(35, (26 - minInc) * 2);
+            if (jitter > 0.4) score -= Math.min(25, jitter * 15);
             score = Math.max(10, Math.min(100, Math.round(score)));
 
-            // Приоритетные подсказки
-            if (minDist < 0.38) {
-                return { score, icon: '↔️', text: `Слишком близко (${minDist.toFixed(2)} м) — отойдите на 0.6–1.2 м` };
-            }
-            if (maxDist > 2.4) {
-                return { score, icon: '🚶', text: `Далеко до стены (${maxDist.toFixed(1)} м) — подойдите ближе` };
-            }
-            if (minIncidence < 24) {
-                const side = planes.left.incidenceDeg < planes.right.incidenceDeg ? 'встаньте левее' : 'встаньте правее';
-                return { score, icon: '⚠️', text: `Острый угол луча (${minIncidence.toFixed(0)}°) — возможны блики, ${side}` };
-            }
-            if (maxFlatness > 3.5) {
-                return { score, icon: '⚠️', text: `Разброс точек ${maxFlatness.toFixed(1)} мм — отведите кластер от шва/угла` };
-            }
-            if (jitterDeg > 0.8) {
-                return { score, icon: '✋', text: 'Стабилизируйте телефон на 1 секунду...' };
-            }
+            if (minDist < 0.38) return { score, hint: 'Слишком близко — отойдите' };
+            if (maxDist > 2.4) return { score, hint: 'Далеко — подойдите ближе' };
+            if (minInc < 24) return { score, hint: 'Острый угол (блики) — сместитесь' };
+            if (maxFlat > 3.5) return { score, hint: 'Уведите овал со шва плитки' };
+            if (jitter > 0.8) return { score, hint: 'Стабилизируйте камеру...' };
 
-            return {
-                score,
-                icon: '✓',
-                text: `Точный захват (плоскость ${maxFlatness.toFixed(1)} мм)`
-            };
+            return { score, hint: `Точно (${maxFlat.toFixed(1)} мм)` };
         }
 
         // =========================================================================
@@ -940,7 +1007,7 @@
                 fitClusterPlane(rawLeft, _camPos, planes.left);
                 fitClusterPlane(rawRight, _camPos, planes.right);
 
-                // Автоматический поиск 3-й плоскости (Потолок / Пол)
+                // Автоматическое определение 3-й плоскости (Потолок / Пол)
                 let thirdDetected = false;
                 if (planes.left.active && planes.right.active && appState.bindingMode !== 'manual') {
                     const rawTop = collectGroupHits(frame, hitTestSources.top, refSpace, _camPos);
@@ -952,17 +1019,17 @@
                     const hasTop = fitClusterPlane(rawTop, _camPos, candTop);
                     const hasBottom = fitClusterPlane(rawBottom, _camPos, candBottom);
 
-                    const isDistinctFromWalls = (candNorm) => {
+                    const isDistinct = (candNorm) => {
                         const aL = THREE.MathUtils.radToDeg(Math.acos(THREE.MathUtils.clamp(candNorm.dot(planes.left.normal), -1, 1)));
                         const aR = THREE.MathUtils.radToDeg(Math.acos(THREE.MathUtils.clamp(candNorm.dot(planes.right.normal), -1, 1)));
                         return aL > 25 && aR > 25;
                     };
 
-                    if (hasTop && isDistinctFromWalls(candTop.normal)) {
+                    if (hasTop && isDistinct(candTop.normal)) {
                         fitClusterPlane(rawTop, _camPos, planes.third);
                         planes.third.label = 'Потолок';
                         thirdDetected = true;
-                    } else if (hasBottom && isDistinctFromWalls(candBottom.normal)) {
+                    } else if (hasBottom && isDistinct(candBottom.normal)) {
                         fitClusterPlane(rawBottom, _camPos, planes.third);
                         planes.third.label = 'Пол';
                         thirdDetected = true;
@@ -976,12 +1043,13 @@
                 }
             }
 
-            updateSceneAndUI();
+            const xrCamera = renderer.xr.isPresenting ? renderer.xr.getCamera() : camera;
+            updateSceneAndUI(xrCamera);
             renderer.render(scene, camera);
         }
 
         // =========================================================================
-        // 9. ОБНОВЛЕНИЕ 3D-ТОЧЕК, СЕТОК И ИНТЕРФЕЙСА
+        // 9. ОБНОВЛЕНИЕ 3D-ЭЛЕМЕНТОВ И ПЛАВАЮЩИХ БЕЙДЖЕЙ НА ДУГАХ
         // =========================================================================
         function updateLaserDots(dotMeshes, hits) {
             for (let i = 0; i < dotMeshes.length; i++) {
@@ -991,10 +1059,9 @@
                     mesh.visible = true;
                     mesh.position.copy(h.pos);
                     mesh.quaternion.setFromUnitVectors(_up, h.norm);
-                    // Если точка признана выбросом (попала на шов/за угол) — подсвечиваем красным
                     if (h.isOutlier) {
                         mesh.userData.ringMat.color.setHex(0xef4444);
-                        mesh.scale.setScalar(0.75);
+                        mesh.scale.setScalar(0.7);
                     } else {
                         mesh.userData.ringMat.color.setHex(mesh.userData.defaultColor);
                         mesh.scale.setScalar(1.0);
@@ -1005,42 +1072,28 @@
             }
         }
 
-        function orientGrid(gridMesh, center, normal) {
-            gridMesh.visible = true;
-            gridMesh.position.copy(center);
-            gridMesh.quaternion.setFromUnitVectors(_up, normal);
-        }
-
-        function updateSceneAndUI() {
-            // 1. Обновляем лазерные точки на стенах
+        function updateSceneAndUI(activeCamera) {
             updateLaserDots(visuals.leftDots, planes.left.active ? planes.left.hits : []);
             updateLaserDots(visuals.rightDots, planes.right.active ? planes.right.hits : []);
             updateLaserDots(visuals.thirdDots, planes.third.active ? planes.third.hits : []);
 
-            // 2. Определяем рабочие нормали с учетом выбранного режима привязки
             const mode = appState.bindingMode;
             let wall1Center = null, wall1Norm = null, wall1Dist = 0;
             let wall2Center = null, wall2Norm = null, wall2Dist = 0;
 
             if (mode === 'manual') {
-                // Пошаговый режим
                 if (appState.manualStep === 1) {
                     if (planes.left.active) {
                         const effN1 = getEffectiveNormal(planes.left.normal, 'vertical');
-                        orientGrid(visuals.gridLeft, planes.left.center, effN1);
-                        distLeftEl.textContent = `Л: ${planes.left.distance.toFixed(2)}м`;
+                        orientWallScanZone(visuals.scanLeft, planes.left.center, effN1);
                     } else {
-                        visuals.gridLeft.visible = false;
-                        distLeftEl.textContent = 'Л: --';
+                        visuals.scanLeft.visible = false;
                     }
-                    visuals.gridRight.visible = false;
-                    visuals.gridPinned1.visible = false;
-                    distRightEl.textContent = 'П: шаг 2';
+                    visuals.scanRight.visible = false;
+                    visuals.scanPinned1.visible = false;
                 } else {
-                    // Шаг 2: Стена 1 закреплена (фиолетовая сетка), Стена 2 живая (оранжевая)
-                    visuals.gridLeft.visible = false;
-                    orientGrid(visuals.gridPinned1, appState.pinnedWall1.center, appState.pinnedWall1.normal);
-                    distLeftEl.textContent = `1: ${appState.pinnedWall1.distance.toFixed(2)}м`;
+                    visuals.scanLeft.visible = false;
+                    orientWallScanZone(visuals.scanPinned1, appState.pinnedWall1.center, appState.pinnedWall1.normal);
 
                     wall1Center = appState.pinnedWall1.center;
                     wall1Norm = appState.pinnedWall1.normal;
@@ -1048,204 +1101,197 @@
 
                     if (planes.right.active) {
                         const effN2 = getEffectiveNormal(planes.right.normal, 'vertical');
-                        orientGrid(visuals.gridRight, planes.right.center, effN2);
+                        orientWallScanZone(visuals.scanRight, planes.right.center, effN2);
                         wall2Center = planes.right.center;
                         wall2Norm = effN2;
                         wall2Dist = planes.right.distance;
-                        distRightEl.textContent = `2: ${wall2Dist.toFixed(2)}м`;
                     } else {
-                        visuals.gridRight.visible = false;
-                        distRightEl.textContent = '2: --';
+                        visuals.scanRight.visible = false;
                     }
                 }
             } else {
-                // Автоматический 2-кластерный режим ('vertical' или '3d')
-                visuals.gridPinned1.visible = false;
+                visuals.scanPinned1.visible = false;
 
                 if (planes.left.active) {
                     const effN1 = getEffectiveNormal(planes.left.normal, mode);
-                    orientGrid(visuals.gridLeft, planes.left.center, effN1);
+                    orientWallScanZone(visuals.scanLeft, planes.left.center, effN1);
                     wall1Center = planes.left.center;
                     wall1Norm = effN1;
                     wall1Dist = planes.left.distance;
-                    distLeftEl.textContent = `Л: ${wall1Dist.toFixed(2)}м`;
                 } else {
-                    visuals.gridLeft.visible = false;
-                    distLeftEl.textContent = 'Л: --';
+                    visuals.scanLeft.visible = false;
                 }
 
                 if (planes.right.active) {
                     const effN2 = getEffectiveNormal(planes.right.normal, mode);
-                    orientGrid(visuals.gridRight, planes.right.center, effN2);
+                    orientWallScanZone(visuals.scanRight, planes.right.center, effN2);
                     wall2Center = planes.right.center;
                     wall2Norm = effN2;
                     wall2Dist = planes.right.distance;
-                    distRightEl.textContent = `П: ${wall2Dist.toFixed(2)}м`;
                 } else {
-                    visuals.gridRight.visible = false;
-                    distRightEl.textContent = 'П: --';
+                    visuals.scanRight.visible = false;
                 }
             }
 
-            // 3. Вычисление основного угла и линии пересечения стен
+            // Главный угол: Стена — Стена + дуга снизу между овалами (по рисунку)
             let currentMainAngle = null;
             if (wall1Center && wall2Center && wall1Norm && wall2Norm) {
                 const res = computeWallAngle(wall1Center, wall1Norm, wall2Center, wall2Norm);
                 currentMainAngle = res.angle;
 
-                mainAngleVal.textContent = res.angle.toFixed(1) + '°';
-                miterAngleVal.textContent = (res.angle / 2).toFixed(1) + '°';
+                valWallWall.textContent = res.angle.toFixed(1) + '°';
+                valMiter.textContent = `/ ${(res.angle / 2).toFixed(1)}°`;
+                distSub.textContent = `Л: ${wall1Dist.toFixed(2)}м • П: ${wall2Dist.toFixed(2)}м`;
 
-                badgeCornerType.textContent = res.isInner ? 'Внутренний угол' : 'Внешний угол';
+                badgeCornerType.textContent = res.isInner ? 'Внутренний' : 'Внешний';
                 badgeCornerType.className = res.isInner
-                    ? 'px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-blue-500/20 text-blue-300 border border-blue-500/30'
-                    : 'px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-amber-500/20 text-amber-300 border border-amber-500/30';
+                    ? 'font-semibold text-blue-300 shrink-0'
+                    : 'font-semibold text-amber-300 shrink-0';
 
-                updatePlanesIntersectionLine(wall1Center, wall1Norm, wall2Center, wall2Norm);
+                updatePlanesSeamLine(wall1Center, wall1Norm, wall2Center, wall2Norm);
+
+                // Строим дугу между левым и правым овалами с прогибом вниз (как на эскизе)
+                const bendDown = new THREE.Vector3(0, -0.14, 0);
+                updateConnectingArc(visuals.arcWallWall, wall1Center, wall2Center, bendDown);
+
+                // Размещаем бейдж с главным углом ровно по центру нижней дуги
+                positionBadgeAt3DPoint(badgeWallWall, visuals.arcWallWall.userData.midPoint, activeCamera);
             } else {
-                mainAngleVal.textContent = '--.-°';
-                miterAngleVal.textContent = '--.-°';
-                badgeCornerType.textContent = mode === 'manual' && appState.manualStep === 1 ? 'Шаг 1: Стена 1' : 'Поиск стен...';
-                badgeCornerType.className = 'px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-white/10 text-slate-300';
-                visuals.intersectionLine.visible = false;
+                visuals.seamLine.visible = false;
+                visuals.arcWallWall.visible = false;
+                badgeWallWall.style.opacity = '0';
+                badgeCornerType.textContent = mode === 'manual' && appState.manualStep === 1 ? 'Шаг 1' : 'Поиск стен';
             }
 
-            // 4. Автоматическая 3-я плоскость (Потолок / Пол)
+            // Автоматический 3-й овал (Потолок / Пол) + две дуги к стенам (как на эскизе)
             if (planes.third.active && planes.third.label && wall1Center && wall2Center) {
-                orientGrid(visuals.gridThird, planes.third.center, planes.third.normal);
-
-                updateSimpleLine(visuals.linkLeftThird, wall1Center, planes.third.center);
-                updateSimpleLine(visuals.linkRightThird, wall2Center, planes.third.center);
+                const wallsMid = new THREE.Vector3().addVectors(wall1Center, wall2Center).multiplyScalar(0.5);
+                orientHorizontalScanZone(visuals.scanThird, planes.third.center, planes.third.normal, wallsMid);
 
                 const resL3 = computeWallAngle(wall1Center, planes.left.normal, planes.third.center, planes.third.normal);
                 const resR3 = computeWallAngle(wall2Center, planes.right.normal, planes.third.center, planes.third.normal);
 
-                badgeThirdPlane.textContent = '+ ' + planes.third.label;
+                badgeThirdPlane.textContent = `• ${planes.third.label}`;
                 badgeThirdPlane.classList.remove('hidden');
 
-                lblLeft3rd.textContent = `Л — ${planes.third.label}`;
-                valLeft3rd.textContent = resL3.angle.toFixed(1) + '°';
+                valLeftThird.textContent = resL3.angle.toFixed(1) + '°';
+                valRightThird.textContent = resR3.angle.toFixed(1) + '°';
 
-                lblRight3rd.textContent = `П — ${planes.third.label}`;
-                valRight3rd.textContent = resR3.angle.toFixed(1) + '°';
+                // Дуги от левой и правой стен к потолку/полу
+                const isCeiling = planes.third.label === 'Потолок';
+                const bendL = new THREE.Vector3(0.05, isCeiling ? -0.04 : 0.04, 0);
+                const bendR = new THREE.Vector3(-0.05, isCeiling ? -0.04 : 0.04, 0);
 
-                thirdPlaneBox.classList.remove('hidden');
+                updateConnectingArc(visuals.arcLeftThird, wall1Center, planes.third.center, bendL);
+                updateConnectingArc(visuals.arcRightThird, wall2Center, planes.third.center, bendR);
+
+                positionBadgeAt3DPoint(badgeLeftThird, visuals.arcLeftThird.userData.midPoint, activeCamera);
+                positionBadgeAt3DPoint(badgeRightThird, visuals.arcRightThird.userData.midPoint, activeCamera);
             } else {
-                visuals.gridThird.visible = false;
-                visuals.linkLeftThird.visible = false;
-                visuals.linkRightThird.visible = false;
+                visuals.scanThird.visible = false;
+                visuals.arcLeftThird.visible = false;
+                visuals.arcRightThird.visible = false;
                 badgeThirdPlane.classList.add('hidden');
-                thirdPlaneBox.classList.add('hidden');
+                badgeLeftThird.style.opacity = '0';
+                badgeRightThird.style.opacity = '0';
             }
 
-            // 5. Обновляем индикатор уверенности и текстовую подсказку
-            const quality = evaluateQualityAndHints(currentMainAngle);
-            confidenceText.textContent = quality.score + '%';
-            guidanceIcon.textContent = quality.icon;
-            guidanceText.textContent = quality.text;
+            // Верхний индикатор уверенности
+            const q = evaluateQuality(currentMainAngle);
+            confidenceText.textContent = q.score + '%';
+            guidanceText.textContent = q.hint;
 
-            if (quality.score >= 80) {
-                confidenceDot.className = 'w-2 h-2 rounded-full bg-emerald-400 shadow-[0_0_8px_#34d399]';
-                guidanceBanner.className = 'mt-2.5 px-3 py-1.5 rounded-xl bg-emerald-950/50 border border-emerald-500/30 text-xs font-medium text-emerald-200 flex items-center gap-2';
-            } else if (quality.score >= 45) {
-                confidenceDot.className = 'w-2 h-2 rounded-full bg-amber-400 shadow-[0_0_8px_#fbbf24]';
-                guidanceBanner.className = 'mt-2.5 px-3 py-1.5 rounded-xl bg-amber-950/50 border border-amber-500/30 text-xs font-medium text-amber-200 flex items-center gap-2';
+            if (q.score >= 80) {
+                confidenceDot.className = 'w-2 h-2 rounded-full bg-emerald-400 shadow-[0_0_8px_#34d399] shrink-0';
+            } else if (q.score >= 45) {
+                confidenceDot.className = 'w-2 h-2 rounded-full bg-amber-400 shadow-[0_0_8px_#fbbf24] shrink-0';
             } else {
-                confidenceDot.className = 'w-2 h-2 rounded-full bg-slate-500';
-                guidanceBanner.className = 'mt-2.5 px-3 py-1.5 rounded-xl bg-slate-900/90 border border-white/10 text-xs font-medium text-slate-300 flex items-center gap-2';
+                confidenceDot.className = 'w-2 h-2 rounded-full bg-slate-500 shrink-0';
             }
-        }
-
-        function updateSimpleLine(line, p1, p2) {
-            line.visible = true;
-            const arr = line.geometry.attributes.position.array;
-            arr[0] = p1.x; arr[1] = p1.y; arr[2] = p1.z;
-            arr[3] = p2.x; arr[4] = p2.y; arr[5] = p2.z;
-            line.geometry.attributes.position.needsUpdate = true;
         }
 
         // =========================================================================
-        // 10. УПРАВЛЕНИЕ РЕЖИМАМИ ПРИВЯЗКИ И КНОПКОЙ ФИКСАЦИИ
+        // 10. УПРАВЛЕНИЕ 4 КНОПКАМИ НИЖНЕЙ ПАНЕЛИ
         // =========================================================================
         modeButtons.forEach((btn) => {
             btn.addEventListener('click', () => {
                 if (navigator.vibrate) navigator.vibrate(20);
                 const selectedMode = btn.dataset.mode;
+
+                // Повторное нажатие на "Шаг" сбрасывает шаг 2 на шаг 1
+                if (selectedMode === 'manual' && appState.bindingMode === 'manual' && appState.manualStep === 2) {
+                    appState.manualStep = 1;
+                    appState.pinnedWall1.active = false;
+                    appState.isFrozen = false;
+                    updateButtonsUI();
+                    return;
+                }
+
                 appState.bindingMode = selectedMode;
                 appState.isFrozen = false;
                 appState.manualStep = 1;
                 appState.pinnedWall1.active = false;
                 appState.angleHistory = [];
 
-                // Обновляем стиль вкладок
                 modeButtons.forEach((b) => {
                     if (b.dataset.mode === selectedMode) {
-                        b.className = 'mode-btn py-2 px-1.5 rounded-xl text-[11px] font-bold transition-all bg-blue-600 text-white shadow';
+                        b.className = 'mode-btn col-span-' + (selectedMode === 'manual' ? '2' : '3') +
+                            ' rounded-xl bg-white/20 text-white border border-white/25 font-bold py-2 px-1 text-[11px] leading-tight transition-all flex flex-col items-center justify-center';
                     } else {
-                        b.className = 'mode-btn py-2 px-1.5 rounded-xl text-[11px] font-semibold text-slate-400 hover:text-white transition-all';
+                        const cols = b.dataset.mode === 'manual' ? '2' : '3';
+                        b.className = `mode-btn col-span-${cols} rounded-xl bg-white/5 text-slate-300 hover:text-white border border-transparent font-semibold py-2 px-1 text-[11px] leading-tight transition-all flex flex-col items-center justify-center`;
                     }
                 });
 
-                updateActionButtonUI();
+                updateButtonsUI();
             });
         });
 
-        btnPrimaryAction.addEventListener('click', () => {
+        btnFreeze.addEventListener('click', () => {
             if (navigator.vibrate) navigator.vibrate(35);
 
             if (appState.bindingMode === 'manual' && appState.manualStep === 1) {
-                // Фиксируем Стену 1 в мировом 3D-пространстве AR
                 if (planes.left.active) {
                     appState.pinnedWall1.active = true;
                     appState.pinnedWall1.center.copy(planes.left.center);
                     appState.pinnedWall1.normal.copy(getEffectiveNormal(planes.left.normal, 'vertical'));
                     appState.pinnedWall1.distance = planes.left.distance;
                     appState.manualStep = 2;
-                    updateActionButtonUI();
+                    updateButtonsUI();
                 }
                 return;
             }
 
-            // Обычная заморозка / разморозка замера
             appState.isFrozen = !appState.isFrozen;
-            updateActionButtonUI();
+            updateButtonsUI();
         });
 
-        btnResetManual.addEventListener('click', () => {
-            if (navigator.vibrate) navigator.vibrate(25);
-            appState.isFrozen = false;
-            appState.manualStep = 1;
-            appState.pinnedWall1.active = false;
-            appState.angleHistory = [];
-            updateActionButtonUI();
-        });
-
-        function updateActionButtonUI() {
+        function updateButtonsUI() {
             if (appState.bindingMode === 'manual') {
-                btnResetManual.classList.remove('hidden');
+                manualSubLabel.textContent = appState.manualStep === 1 ? '1→2' : 'Сброс';
                 if (appState.manualStep === 1) {
-                    btnActionIcon.textContent = '📌';
-                    btnActionText.textContent = 'Закрепить Стену 1';
-                    btnPrimaryAction.className = 'flex-1 bg-purple-600 hover:bg-purple-500 active:scale-[0.98] text-white font-bold py-3.5 px-5 rounded-2xl text-base shadow-[0_0_24px_rgba(168,85,247,0.4)] transition-all flex items-center justify-center gap-2';
+                    freezeIcon.textContent = '📌';
+                    freezeLabel.textContent = 'Фикс 1';
+                    btnFreeze.className = 'col-span-4 rounded-full bg-purple-600 hover:bg-purple-500 active:scale-95 text-white font-bold py-2.5 px-2 text-xs shadow-[0_0_16px_rgba(168,85,247,0.5)] transition-all flex items-center justify-center gap-1 leading-tight';
                     return;
                 }
             } else {
-                btnResetManual.classList.add('hidden');
+                manualSubLabel.textContent = '1→2';
             }
 
             if (appState.isFrozen) {
-                btnActionIcon.textContent = '🔄';
-                btnActionText.textContent = 'Новый замер';
-                btnPrimaryAction.className = 'flex-1 bg-emerald-600 hover:bg-emerald-500 active:scale-[0.98] text-white font-bold py-3.5 px-5 rounded-2xl text-base glow-emerald transition-all flex items-center justify-center gap-2';
+                freezeIcon.textContent = '🔄';
+                freezeLabel.textContent = 'Сброс';
+                btnFreeze.className = 'col-span-4 rounded-full bg-emerald-600 hover:bg-emerald-500 active:scale-95 text-white font-bold py-2.5 px-2 text-xs shadow-[0_0_16px_rgba(16,185,129,0.5)] transition-all flex items-center justify-center gap-1 leading-tight';
             } else {
-                btnActionIcon.textContent = '❄️';
-                btnActionText.textContent = 'Зафиксировать угол';
-                btnPrimaryAction.className = 'flex-1 bg-blue-600 hover:bg-blue-500 active:scale-[0.98] text-white font-bold py-3.5 px-5 rounded-2xl text-base glow-blue transition-all flex items-center justify-center gap-2';
+                freezeIcon.textContent = '❄️';
+                freezeLabel.textContent = 'Фикс';
+                btnFreeze.className = 'col-span-4 rounded-full bg-blue-600 hover:bg-blue-500 active:scale-95 text-white font-bold py-2.5 px-2 text-xs shadow-[0_0_16px_rgba(37,99,235,0.45)] transition-all flex items-center justify-center gap-1 leading-tight';
             }
         }
 
         // =========================================================================
-        // 11. ДЕМО-СИМУЛЯТОР УГЛА (ДЛЯ ПРОВЕРКИ НА ПК ИЛИ БЕЗ WEBXR)
+        // 11. ДЕМО-СИМУЛЯТОР УГЛА (2 СТЕНЫ + ПОТОЛОК, КАК НА СХЕМЕ)
         // =========================================================================
         function startSimulatorMode() {
             appState.isSimulator = true;
@@ -1253,31 +1299,28 @@
             domOverlay.classList.remove('hidden');
             domOverlay.classList.add('flex');
 
-            // Строим виртуальный 3D-угол из двух стен с плиточной текстурой-сеткой
             simGroup = new THREE.Group();
             scene.add(simGroup);
 
-            const wallGeo = new THREE.PlaneGeometry(1.6, 2.2);
-            const wallMatLeft = new THREE.MeshStandardMaterial({
-                color: 0x1e293b,
-                roughness: 0.6,
-                side: THREE.DoubleSide
-            });
-            const wallMatRight = new THREE.MeshStandardMaterial({
-                color: 0x263348,
-                roughness: 0.6,
-                side: THREE.DoubleSide
-            });
+            const wallGeo = new THREE.PlaneGeometry(1.6, 2.0);
+            const wallMatLeft = new THREE.MeshStandardMaterial({ color: 0x161f30, roughness: 0.7, side: THREE.DoubleSide });
+            const wallMatRight = new THREE.MeshStandardMaterial({ color: 0x1d283d, roughness: 0.7, side: THREE.DoubleSide });
+            const ceilMat = new THREE.MeshStandardMaterial({ color: 0x111827, roughness: 0.8, side: THREE.DoubleSide });
 
             simWallLeftMesh = new THREE.Mesh(wallGeo, wallMatLeft);
             simWallRightMesh = new THREE.Mesh(wallGeo, wallMatRight);
+            simCeilingMesh = new THREE.Mesh(new THREE.PlaneGeometry(2.4, 2.4), ceilMat);
+            simCeilingMesh.rotation.x = Math.PI / 2;
+            simCeilingMesh.position.set(0, 0.56, -0.35);
+
             simGroup.add(simWallLeftMesh);
             simGroup.add(simWallRightMesh);
+            simGroup.add(simCeilingMesh);
 
-            camera.position.set(0, 0.1, 1.35);
-            camera.lookAt(0, 0, -0.3);
+            camera.position.set(0, 0.05, 1.35);
+            camera.lookAt(0, 0.08, -0.35);
 
-            // Свайп по экрану меняет угол стен в симуляторе (от 60° до 165°)
+            // Горизонтальный свайп меняет угол стен (65°–165°), двойной тап включает/выключает потолок
             let touchStartX = 0;
             window.addEventListener('pointerdown', (e) => {
                 if (e.target.closest('.pointer-auto')) return;
@@ -1294,27 +1337,22 @@
             renderer.setAnimationLoop(renderSimulator);
         }
 
-        function renderSimulator(time) {
-            // Располагаем две стены под углом appState.simAngleDeg (по умолчанию 134°)
+        function renderSimulator() {
             const halfAngleRad = THREE.MathUtils.degToRad(appState.simAngleDeg / 2);
             const apexZ = -0.45;
             const wallWidth = 1.6;
 
-            // Левая стена
-            const leftAngleY = Math.PI / 2 - halfAngleRad;
-            simWallLeftMesh.rotation.y = leftAngleY;
+            simWallLeftMesh.rotation.y = Math.PI / 2 - halfAngleRad;
             simWallLeftMesh.position.set(
                 -Math.sin(halfAngleRad) * (wallWidth / 2),
-                0,
+                -0.1,
                 apexZ + Math.cos(halfAngleRad) * (wallWidth / 2)
             );
 
-            // Правая стена
-            const rightAngleY = -Math.PI / 2 + halfAngleRad;
-            simWallRightMesh.rotation.y = rightAngleY;
+            simWallRightMesh.rotation.y = -Math.PI / 2 + halfAngleRad;
             simWallRightMesh.position.set(
                 Math.sin(halfAngleRad) * (wallWidth / 2),
-                0,
+                -0.1,
                 apexZ + Math.cos(halfAngleRad) * (wallWidth / 2)
             );
 
@@ -1340,12 +1378,19 @@
 
                 const simLeftHits = castSimCluster(CLUSTER_OFFSETS.left, simWallLeftMesh);
                 const simRightHits = castSimCluster(CLUSTER_OFFSETS.right, simWallRightMesh);
+                const simTopHits = castSimCluster(CLUSTER_OFFSETS.top, simCeilingMesh);
 
                 fitClusterPlane(simLeftHits, _camPos, planes.left);
                 fitClusterPlane(simRightHits, _camPos, planes.right);
+
+                if (fitClusterPlane(simTopHits, _camPos, planes.third)) {
+                    planes.third.label = 'Потолок';
+                } else {
+                    planes.third.active = false;
+                }
             }
 
-            updateSceneAndUI();
+            updateSceneAndUI(camera);
             renderer.render(scene, camera);
         }
     </script>
