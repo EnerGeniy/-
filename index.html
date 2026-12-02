@@ -670,8 +670,8 @@
             navigator.xr.requestSession('immersive-ar', sessionInit).then((session) => {
                 appState.isSimulator = false;
                 btnCameraToggle.disabled = false;
-                btnCameraToggle.textContent = 'Выключить AR';
-                btnCameraToggle.title = 'Завершить AR-сессию и освободить камеру';
+                btnCameraToggle.textContent = 'Завершить AR';
+                btnCameraToggle.title = 'Завершить AR-сессию; изображение камеры в AR передаёт сам XRViewer';
                 btnCameraToggle.className = 'ml-auto shrink-0 rounded-full px-2 py-0.5 text-[10px] font-bold border bg-red-500/20 text-red-200 border-red-400/40';
                 session.addEventListener('end', () => {
                     btnCameraToggle.disabled = false;
@@ -881,22 +881,19 @@
             groupMesh.visible = true;
             groupMesh.position.copy(center);
 
-            const n = normal.clone().normalize();
-            // Строгая мировая вертикаль, спроецированная на плоскость стены
-            const worldVertical = _up.clone();
-            worldVertical.addScaledVector(n, -worldVertical.dot(n));
-            if (worldVertical.lengthSq() < 1e-5) {
-                worldVertical.set(0, 1, 0);
-            } else {
-                worldVertical.normalize();
-            }
+            // Стеновая разметка всегда строится в вертикальной мировой плоскости.
+            // Убираем вертикальную составляющую нормали, чтобы наклон телефона
+            // или шум LiDAR не превращал стеновые линии в горизонтальные.
+            const n = new THREE.Vector3(normal.x, 0, normal.z);
+            if (n.lengthSq() < 1e-6) n.set(0, 0, 1);
+            n.normalize();
+            const worldVertical = new THREE.Vector3(0, 1, 0);
 
-            // Горизонтальная ось вдоль стены (перпендикулярна нормали и мировой вертикали)
-            const horizontalAxis = new THREE.Vector3().crossVectors(worldVertical, n).normalize();
-            // Пересчитываем строгую вертикальную ось ортогонально горизонтали и нормали
-            const strictVerticalAxis = new THREE.Vector3().crossVectors(n, horizontalAxis).normalize();
-
-            // Локальные оси группы: X = горизонталь стены, Y = нормаль наружу, Z = строгая вертикаль
+            // ВАЖНО: makeBasis требует правую тройку осей.
+            // Локальный X — поперёк стены, Y — нормаль стены, Z — мировая вертикаль.
+            const horizontalAxis = new THREE.Vector3().crossVectors(n, worldVertical).normalize();
+            if (horizontalAxis.lengthSq() < 1e-6) horizontalAxis.set(1, 0, 0);
+            const strictVerticalAxis = new THREE.Vector3().crossVectors(horizontalAxis, n).normalize();
             const basis = new THREE.Matrix4().makeBasis(horizontalAxis, n, strictVerticalAxis);
             groupMesh.quaternion.setFromRotationMatrix(basis);
         }
@@ -917,8 +914,10 @@
                 toCorner.normalize();
             }
 
-            const tangentX = new THREE.Vector3().crossVectors(toCorner, n).normalize();
-            const tangentZ = new THREE.Vector3().crossVectors(n, tangentX).normalize();
+            // Правая система координат: локальная Z направлена к углу,
+            // локальная Y — нормаль потолка/пола, X достраивается ортогонально.
+            const tangentZ = toCorner;
+            const tangentX = new THREE.Vector3().crossVectors(n, tangentZ).normalize();
             const basis = new THREE.Matrix4().makeBasis(tangentX, n, tangentZ);
             groupMesh.quaternion.setFromRotationMatrix(basis);
         }
@@ -1082,14 +1081,19 @@
                         return aL > 25 && aR > 25;
                     };
 
-                    if (hasTop && isDistinct(candTop.normal)) {
+                    const isHorizontalSurface = (candidate) =>
+                        Math.abs(candidate.normal.dot(_up)) >= 0.72;
+
+                    // Третий сканер показываем только при реальных свежих попаданиях
+                    // в потолок/пол в текущем поле зрения (не по старой плоскости).
+                    if (rawTop.length >= 3 && hasTop && isDistinct(candTop.normal) && isHorizontalSurface(candTop)) {
                         fitClusterPlane(rawTop, _camPos, planes.third);
                         planes.third.label = 'Потолок';
-                        thirdDetected = true;
-                    } else if (hasBottom && isDistinct(candBottom.normal)) {
+                        thirdDetected = planes.third.active && planes.third.hits.length >= 3;
+                    } else if (rawBottom.length >= 3 && hasBottom && isDistinct(candBottom.normal) && isHorizontalSurface(candBottom)) {
                         fitClusterPlane(rawBottom, _camPos, planes.third);
                         planes.third.label = 'Пол';
-                        thirdDetected = true;
+                        thirdDetected = planes.third.active && planes.third.hits.length >= 3;
                     }
                 }
 
@@ -1221,7 +1225,7 @@
             }
 
             // Автоматический 3-й овал (Потолок / Пол) + две дуги к стенам (как на эскизе)
-            if (planes.third.active && planes.third.label && wall1Center && wall2Center) {
+            if (planes.third.active && planes.third.hits.length >= 3 && planes.third.label && wall1Center && wall2Center) {
                 orientHorizontalScanZone(visuals.scanThird, planes.third.center, planes.third.normal, new THREE.Vector3().addVectors(wall1Center, wall2Center).multiplyScalar(0.5));
                 badgeThirdPlane.classList.remove('hidden');
 
@@ -1315,7 +1319,7 @@
                     try { await activeSession.end(); }
                     catch (err) {
                         btnCameraToggle.disabled = false;
-                        btnCameraToggle.textContent = 'Выключить AR';
+                        btnCameraToggle.textContent = 'Завершить AR';
                         guidanceText.textContent = 'Не удалось завершить AR: ' + (err?.message || 'ошибка');
                     }
                 }
