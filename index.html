@@ -279,46 +279,40 @@
         };
 
         // =========================================================================
-        // 2. КОНФИГУРАЦИЯ КЛАСТЕРОВ ЛУЧЕЙ (7 ТОЧЕК НА СТЕНЫ, 5 НА ПОТОЛОК/ПОЛ)
+        // 2. КОНФИГУРАЦИЯ КЛАСТЕРОВ ЛУЧЕЙ (5 ТОЧЕК НА СТЕНЫ, 3 НА ПОТОЛОК/ПОЛ)
         // =========================================================================
         // Расположение лучей в пространстве взгляда камеры (X вправо, Y вверх, Z = -1)
         const CLUSTER_OFFSETS = {
             left: [
-                { x: -0.25, y:  0.00 }, // Центр левого овала
-                { x: -0.25, y:  0.07 },
-                { x: -0.25, y: -0.07 },
-                { x: -0.31, y:  0.04 },
-                { x: -0.31, y: -0.04 },
-                { x: -0.19, y:  0.04 },
-                { x: -0.19, y: -0.04 }
+                { x: -0.25, y:  0.00 }, // Центр
+                { x: -0.25, y:  0.09 },
+                { x: -0.25, y: -0.09 },
+                { x: -0.33, y:  0.05 },
+                { x: -0.17, y: -0.05 }
             ],
             right: [
-                { x:  0.25, y:  0.00 }, // Центр правого овала
-                { x:  0.25, y:  0.07 },
-                { x:  0.25, y: -0.07 },
-                { x:  0.19, y:  0.04 },
-                { x:  0.19, y: -0.04 },
-                { x:  0.31, y:  0.04 },
-                { x:  0.31, y: -0.04 }
+                { x:  0.25, y:  0.00 }, // Центр
+                { x:  0.25, y:  0.09 },
+                { x:  0.25, y: -0.09 },
+                { x:  0.17, y:  0.05 },
+                { x:  0.33, y: -0.05 }
             ],
             top: [
-                { x:  0.00, y:  0.27 }, // Центр потолочного овала
-                { x: -0.08, y:  0.27 },
-                { x:  0.08, y:  0.27 },
-                { x: -0.04, y:  0.32 },
-                { x:  0.04, y:  0.32 }
+                { x:  0.00, y:  0.27 }, // Потолок
+                { x: -0.10, y:  0.31 },
+                { x:  0.10, y:  0.31 }
             ],
             bottom: [
-                { x:  0.00, y: -0.27 }, // Центр напольного овала
-                { x: -0.08, y: -0.27 },
-                { x:  0.08, y: -0.27 },
-                { x: -0.04, y: -0.32 },
-                { x:  0.04, y: -0.32 }
+                { x:  0.00, y: -0.27 }, // Пол
+                { x: -0.10, y: -0.31 },
+                { x:  0.10, y: -0.31 }
             ]
         };
 
         const hitTestSources = { left: [], right: [], top: [], bottom: [] };
         let hitSourcesInitialized = false;
+        let lastHitTestUpdateMs = 0;
+        const HIT_TEST_INTERVAL_MS = 75; // около 13 обновлений/сек вместо 60
 
         // =========================================================================
         // 3. THREE.JS СЦЕНА, ПЕРСПЕКТИВНЫЕ ЛИНИИ С КРАСНЫМИ ТОЧКАМИ, ОВАЛЫ И ДУГИ
@@ -376,12 +370,15 @@
         function initThree() {
             const container = document.getElementById('canvas-container');
             scene = new THREE.Scene();
+            scene.background = null;
             camera = new THREE.PerspectiveCamera(68, window.innerWidth / window.innerHeight, 0.01, 30);
 
-            renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
-            renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+            renderer = new THREE.WebGLRenderer({ antialias: false, alpha: true, powerPreference: 'low-power', stencil: false, depth: true });
+            renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.25));
             renderer.setSize(window.innerWidth, window.innerHeight);
+            renderer.setClearColor(0x000000, 0);
             renderer.xr.enabled = true;
+            renderer.xr.setFramebufferScaleFactor(0.7);
             container.appendChild(renderer.domElement);
 
             const ambientLight = new THREE.AmbientLight(0xffffff, 0.85);
@@ -446,6 +443,7 @@
             window.addEventListener('resize', () => {
                 camera.aspect = window.innerWidth / window.innerHeight;
                 camera.updateProjectionMatrix();
+                renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.25));
                 renderer.setSize(window.innerWidth, window.innerHeight);
             });
         }
@@ -671,17 +669,20 @@
             setCameraEnabled(false);
             navigator.xr.requestSession('immersive-ar', sessionInit).then((session) => {
                 appState.isSimulator = false;
-                btnCameraToggle.disabled = true;
-                btnCameraToggle.textContent = 'Камера AR';
-                btnCameraToggle.title = 'Камера уже используется AR-сканером';
-                btnCameraToggle.className = 'ml-auto shrink-0 rounded-full px-2 py-0.5 text-[10px] font-bold border bg-slate-800/90 text-slate-400 border-white/10 opacity-70';
+                btnCameraToggle.disabled = false;
+                btnCameraToggle.textContent = 'Выключить AR';
+                btnCameraToggle.title = 'Завершить AR-сессию и освободить камеру';
+                btnCameraToggle.className = 'ml-auto shrink-0 rounded-full px-2 py-0.5 text-[10px] font-bold border bg-red-500/20 text-red-200 border-red-400/40';
                 session.addEventListener('end', () => {
                     btnCameraToggle.disabled = false;
-                    btnCameraToggle.title = 'Переключить видеопоток камеры';
+                    btnCameraToggle.textContent = 'Без камеры';
+                    btnCameraToggle.title = 'Включить камеру в режиме симулятора';
+                    btnCameraToggle.className = 'ml-auto shrink-0 rounded-full px-2 py-0.5 text-[10px] font-bold border transition-all bg-slate-800/90 text-slate-300 border-white/15 hover:bg-slate-700';
                     introScreen.classList.remove('hidden');
                     domOverlay.classList.add('hidden');
                     domOverlay.classList.remove('flex');
                     hitSourcesInitialized = false;
+                    lastHitTestUpdateMs = 0;
                     Object.keys(hitTestSources).forEach(k => {
                         hitTestSources[k].forEach(source => { try { source.cancel(); } catch (_) {} });
                         hitTestSources[k] = [];
@@ -695,11 +696,20 @@
                 domOverlay.classList.add('flex');
 
                 renderer.xr.setReferenceSpaceType('local');
-                renderer.xr.setSession(session);
-                renderer.setAnimationLoop(renderAR);
+                renderer.xr.setSession(session).then(() => {
+                    renderer.setAnimationLoop(renderAR);
+                }).catch(async (err) => {
+                    try { await session.end(); } catch (_) {}
+                    btnCameraToggle.disabled = false;
+                    btnCameraToggle.textContent = 'Без камеры';
+                    xrWarning.textContent = 'Не удалось подключить AR-камеру: ' + (err?.message || 'ошибка WebXR');
+                    xrWarning.classList.remove('hidden');
+                });
             }).catch((err) => {
                 btnCameraToggle.disabled = false;
-                btnCameraToggle.title = 'Переключить видеопоток камеры';
+                btnCameraToggle.textContent = 'Без камеры';
+                btnCameraToggle.title = 'Включить камеру в режиме симулятора';
+                btnCameraToggle.className = 'ml-auto shrink-0 rounded-full px-2 py-0.5 text-[10px] font-bold border transition-all bg-slate-800/90 text-slate-300 border-white/15 hover:bg-slate-700';
                 xrWarning.textContent = 'Ошибка запуска AR: ' + err.message;
                 xrWarning.classList.remove('hidden');
             });
@@ -1045,7 +1055,9 @@
                 );
             }
 
-            if (!appState.isFrozen) {
+            const shouldUpdateHits = (timestamp - lastHitTestUpdateMs) >= HIT_TEST_INTERVAL_MS;
+            if (!appState.isFrozen && shouldUpdateHits) {
+                lastHitTestUpdateMs = timestamp;
                 const rawLeft = collectGroupHits(frame, hitTestSources.left, refSpace, _camPos);
                 const rawRight = collectGroupHits(frame, hitTestSources.right, refSpace, _camPos);
 
@@ -1293,11 +1305,20 @@
             }
         }
 
-        btnCameraToggle.addEventListener('click', () => {
+        btnCameraToggle.addEventListener('click', async () => {
             if (navigator.vibrate) navigator.vibrate(20);
             if (renderer.xr.isPresenting) {
-                guidanceText.textContent = 'Камера уже используется AR-сканером';
-                btnCameraToggle.textContent = 'Камера AR';
+                const activeSession = renderer.xr.getSession();
+                if (activeSession) {
+                    btnCameraToggle.disabled = true;
+                    btnCameraToggle.textContent = 'Выход…';
+                    try { await activeSession.end(); }
+                    catch (err) {
+                        btnCameraToggle.disabled = false;
+                        btnCameraToggle.textContent = 'Выключить AR';
+                        guidanceText.textContent = 'Не удалось завершить AR: ' + (err?.message || 'ошибка');
+                    }
+                }
                 return;
             }
             setCameraEnabled(!appState.cameraEnabled);
