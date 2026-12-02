@@ -672,7 +672,11 @@
                     domOverlay.classList.add('hidden');
                     domOverlay.classList.remove('flex');
                     hitSourcesInitialized = false;
-                    Object.keys(hitTestSources).forEach(k => hitTestSources[k] = []);
+                    Object.keys(hitTestSources).forEach(k => {
+                        hitTestSources[k].forEach(source => { try { source.cancel(); } catch (_) {} });
+                        hitTestSources[k] = [];
+                    });
+                    setCameraEnabled(false);
                     renderer.setAnimationLoop(null);
                 });
 
@@ -711,9 +715,9 @@
         // 5. КЛАСТЕРНАЯ АППРОКСИМАЦИЯ ПЛОСКОСТИ (RANSAC + PCA)
         // =========================================================================
         function fitClusterPlane(rawHits, cameraPos, slot) {
-            if (rawHits.length === 0) {
+            if (rawHits.length < 3) {
                 slot.active = false;
-                slot.hits = [];
+                slot.hits = rawHits;
                 return false;
             }
 
@@ -840,6 +844,14 @@
         }
 
         function computeWallAngle(posA, normA, posB, normB) {
+            // Нормали ориентированы в сторону камеры. Угол между ними дополняем до 180°,
+            // чтобы получить внутренний угол помещения (например, 90° остаётся 90°).
+            const dot = THREE.MathUtils.clamp(normA.clone().normalize().dot(normB.clone().normalize()), -1, 1);
+            const normalAngle = THREE.MathUtils.radToDeg(Math.acos(dot));
+            const angle = THREE.MathUtils.clamp(180 - normalAngle, 0, 180);
+            return { angle, isInner: dot <= 0 };
+        }
+
         // Ориентация сканирующей группы на стене:
         // Вертикальные линии с красными точками строго привязаны к мировой вертикали [0, 1, 0]
         // (работают как лазерный уровень без вращения от наклона экрана или шумов локальной матрицы)
@@ -1186,7 +1198,35 @@
 
             // Автоматический 3-й овал (Потолок / Пол) + две дуги к стенам (как на эскизе)
             if (planes.third.active && planes.third.label && wall1Center && wall2Center) {
-                const wallsMid = new THREE.Vector3().addVectors(wall1Center, wall2Center).multiplyScalar(0.5);
+                orientHorizontalScanZone(visuals.scanThird, planes.third.center, planes.third.normal, new THREE.Vector3().addVectors(wall1Center, wall2Center).multiplyScalar(0.5));
+                badgeThirdPlane.classList.remove('hidden');
+
+                const leftThirdAngle = THREE.MathUtils.radToDeg(Math.acos(THREE.MathUtils.clamp(Math.abs(wall1Norm.dot(planes.third.normal)), 0, 1)));
+                const rightThirdAngle = THREE.MathUtils.radToDeg(Math.acos(THREE.MathUtils.clamp(Math.abs(wall2Norm.dot(planes.third.normal)), 0, 1)));
+                valLeftThird.textContent = leftThirdAngle.toFixed(1) + '°';
+                valRightThird.textContent = rightThirdAngle.toFixed(1) + '°';
+
+                updateConnectingArc(visuals.arcLeftThird, wall1Center, planes.third.center, new THREE.Vector3(-0.12, 0.08, 0));
+                updateConnectingArc(visuals.arcRightThird, wall2Center, planes.third.center, new THREE.Vector3(0.12, 0.08, 0));
+                positionBadgeAt3DPoint(badgeLeftThird, visuals.arcLeftThird.userData.midPoint, activeCamera);
+                positionBadgeAt3DPoint(badgeRightThird, visuals.arcRightThird.userData.midPoint, activeCamera);
+            } else {
+                visuals.scanThird.visible = false;
+                visuals.arcLeftThird.visible = false;
+                visuals.arcRightThird.visible = false;
+                badgeThirdPlane.classList.add('hidden');
+                badgeLeftThird.style.opacity = '0';
+                badgeRightThird.style.opacity = '0';
+            }
+
+            const quality = evaluateQuality(currentMainAngle);
+            confidenceText.textContent = quality.score + '%';
+            guidanceText.textContent = quality.hint;
+            confidenceDot.className = 'w-2 h-2 rounded-full shrink-0 ' +
+                (quality.score >= 80 ? 'bg-emerald-400' : quality.score >= 45 ? 'bg-amber-400' : 'bg-red-400');
+        }
+
+        // =========================================================================
         // 10. УПРАВЛЕНИЕ 4 КНОПКАМИ НИЖНЕЙ ПАНЕЛИ И ПЕРЕКЛЮЧАТЕЛЕМ КАМЕРЫ
         // =========================================================================
         async function setCameraEnabled(enable) {
@@ -1315,7 +1355,9 @@
         // =========================================================================
         // 11. ДЕМО-СИМУЛЯТОР УГЛА (2 СТЕНЫ + ПОТОЛОК, КАК НА СХЕМЕ)
         // =========================================================================
+        let simulatorInputBound = false;
         function startSimulatorMode() {
+            if (appState.isSimulator) return;
             appState.isSimulator = true;
             appState.simShowCeiling = false; // Третий сканер включается только когда потолок/пол в кадре
             introScreen.classList.add('hidden');
@@ -1348,6 +1390,8 @@
             let touchStartX = 0;
             let touchStartY = 0;
             let movedDist = 0;
+            if (!simulatorInputBound) {
+            simulatorInputBound = true;
             window.addEventListener('pointerdown', (e) => {
                 if (e.target.closest('.pointer-auto')) return;
                 touchStartX = e.clientX;
@@ -1366,16 +1410,20 @@
                 }
             });
             window.addEventListener('pointerup', () => {
-                if (appState.isSimulator && movedDist < 8) {
+                if (appState.isSimulator && movedDist < 8 && simCeilingMesh) {
                     appState.simShowCeiling = !appState.simShowCeiling;
                     simCeilingMesh.visible = appState.simShowCeiling;
                 }
                 touchStartX = 0;
                 touchStartY = 0;
             });
+            }
 
             renderer.setAnimationLoop(renderSimulator);
         }
+
+        const simulatorRaycaster = new THREE.Raycaster();
+        const simulatorRayDirection = new THREE.Vector3();
 
         function renderSimulator() {
             const halfAngleRad = THREE.MathUtils.degToRad(appState.simAngleDeg / 2);
@@ -1399,16 +1447,16 @@
 
             if (!appState.isFrozen) {
                 simGroup.updateMatrixWorld();
-                const raycaster = new THREE.Raycaster();
-                _camPos.copy(camera.position);
+                camera.updateMatrixWorld();
+                _camPos.setFromMatrixPosition(camera.matrixWorld);
 
                 const castSimCluster = (offsets, targetMesh) => {
                     if (!targetMesh.visible) return [];
                     const hits = [];
                     offsets.forEach((off) => {
-                        const dir = new THREE.Vector3(off.x, off.y, -1).normalize();
-                        raycaster.set(_camPos, dir);
-                        const intersects = raycaster.intersectObject(targetMesh);
+                        const dir = simulatorRayDirection.set(off.x, off.y, -1).normalize().applyQuaternion(camera.quaternion);
+                        simulatorRaycaster.set(_camPos, dir);
+                        const intersects = simulatorRaycaster.intersectObject(targetMesh);
                         if (intersects.length > 0) {
                             const hit = intersects[0];
                             const worldNorm = hit.face.normal.clone().transformDirection(targetMesh.matrixWorld).normalize();
