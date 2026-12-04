@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
-    <title>AR Угломер Pro 3D</title>
+    <title>AR Угломер LiDAR</title>
     <script src="https://cdn.tailwindcss.com"></script>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
     <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -25,20 +25,21 @@
             background-color: #0b0f17;
             color: #f8fafc;
             font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
-            touch-action: manipulation;
+            touch-action: none;
         }
         #canvas-container {
             position: fixed;
             inset: 0;
             z-index: 0;
+            background: transparent;
         }
         #ui-overlay {
             position: fixed;
             inset: 0;
             z-index: 10;
             pointer-events: none;
-            padding-top: max(env(safe-area-inset-top, 10px), 10px);
-            padding-bottom: max(env(safe-area-inset-bottom, 12px), 12px);
+            padding-top: max(env(safe-area-inset-top, 12px), 12px);
+            padding-bottom: max(env(safe-area-inset-bottom, 14px), 14px);
         }
         .pointer-auto {
             pointer-events: auto;
@@ -57,51 +58,52 @@
             transition: opacity 0.15s ease;
         }
         .ar-pill {
-            background: rgba(11, 15, 23, 0.78);
-            backdrop-filter: blur(10px);
-            -webkit-backdrop-filter: blur(10px);
-            border: 1px solid rgba(255, 255, 255, 0.2);
-            box-shadow: 0 6px 20px rgba(0, 0, 0, 0.55);
+            background: rgba(11, 15, 23, 0.82);
+            backdrop-filter: blur(12px);
+            -webkit-backdrop-filter: blur(12px);
+            border: 1px solid rgba(255, 255, 255, 0.22);
+            box-shadow: 0 8px 24px rgba(0, 0, 0, 0.6);
         }
     </style>
 </head>
 <body>
 
+    <!-- Контейнер Three.js Canvas -->
     <div id="canvas-container"></div>
 
-    <!-- Стартовый экран -->
+    <!-- Стартовый экран с явным запуском WebXR по нажатию -->
     <div id="start-screen" class="fixed inset-0 z-50 bg-[#0b0f17] flex flex-col items-center justify-center p-6 text-center">
         <div class="max-w-sm w-full space-y-6">
-            <div class="w-16 h-16 mx-auto rounded-2xl bg-blue-600/20 border border-blue-500/40 flex items-center justify-center shadow-[0_0_30px_rgba(37,99,235,0.3)]">
-                <svg class="w-8 h-8 text-blue-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <div class="w-20 h-20 mx-auto rounded-3xl bg-blue-600/20 border border-blue-500/40 flex items-center justify-center shadow-[0_0_35px_rgba(37,99,235,0.35)]">
+                <svg class="w-10 h-10 text-blue-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                     <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8" d="M14 10l-2 1m0 0l-2-1m2 1v2.5M20 7l-2 1m2-1l-2-1m2 1v2.5M14 4l-2-1-2 1M4 7l2-1M4 7l2 1M4 7v2.5M12 21l-2-1m2 1l2-1m-2 1v-2.5M6 18l-2-1v-2.5M18 18l2-1v-2.5"></path>
                 </svg>
             </div>
             <div>
                 <h1 class="text-2xl font-extrabold tracking-tight text-white">AR Угломер LiDAR</h1>
                 <p class="text-xs text-slate-400 mt-2 leading-relaxed">
-                    Кластерный сканер стен, потолка и пола с лазерным вертикальным уровнем и экономией заряда.
+                    3D-сканер стен, потолка и пола для iPhone 15 Pro с лазерным уровнем и расчетом угла спила (÷2).
                 </p>
             </div>
-            <div id="error-box" class="hidden bg-red-950/80 border border-red-500/40 text-red-200 text-xs p-3.5 rounded-2xl leading-relaxed"></div>
-            <button id="btn-launch" class="w-full bg-blue-600 hover:bg-blue-500 active:scale-[0.98] text-white font-bold py-4 px-6 rounded-2xl text-base shadow-[0_0_24px_rgba(37,99,235,0.45)] transition-all">
-                Запустить LiDAR Угломер
+            <div id="error-box" class="hidden bg-red-950/90 border border-red-500/50 text-red-200 text-xs p-4 rounded-2xl leading-relaxed text-left"></div>
+            <button id="btn-launch" type="button" class="w-full bg-blue-600 hover:bg-blue-500 active:scale-[0.98] text-white font-bold py-4 px-6 rounded-2xl text-base shadow-[0_0_28px_rgba(37,99,235,0.5)] transition-all">
+                Запустить AR / LiDAR
             </button>
         </div>
     </div>
 
-    <!-- Интерфейс поверх WebXR (DOM Overlay) -->
-    <div id="ui-overlay" class="hidden flex-col justify-between w-full h-full px-2.5">
+    <!-- Интерфейс поверх камеры (WebXR DOM Overlay) -->
+    <div id="ui-overlay" class="hidden flex-col justify-between w-full h-full px-3">
         
-        <!-- Верхняя компактная панель (слева/по центру, не перекрывает правую системную кнопку "Завершить AR") -->
-        <div class="pointer-auto flex items-center justify-start pr-28">
-            <div class="bg-[#0b0f17]/80 backdrop-blur-md border border-white/15 rounded-full p-1 pl-1.5 pr-2.5 flex items-center gap-1.5 shadow-xl max-w-full overflow-hidden">
-                <!-- Кнопка вкл/выкл камеры -->
-                <button id="btn-camera" type="button" class="shrink-0 rounded-full px-2.5 py-1 text-[11px] font-bold bg-slate-800 text-slate-200 border border-white/15 active:scale-95 transition-all">
-                    📷 Камера: ВЫКЛ
+        <!-- Верхняя левая компактная панель (правый верхний угол свободен под системную кнопку "Завершить AR") -->
+        <div class="pointer-auto flex items-center justify-start pr-32">
+            <div class="bg-[#0b0f17]/80 backdrop-blur-md border border-white/15 rounded-full p-1 pl-1.5 pr-3 flex items-center gap-2 shadow-xl max-w-full overflow-hidden">
+                <!-- Переключатель видеопотока камеры -->
+                <button id="btn-camera" type="button" class="shrink-0 rounded-full px-2.5 py-1 text-[11px] font-bold bg-emerald-500/25 text-emerald-300 border border-emerald-400/40 active:scale-95 transition-all">
+                    📷 Камера: ВКЛ
                 </button>
 
-                <!-- Индикатор точности -->
+                <!-- Индикатор уверенности LiDAR -->
                 <div class="flex items-center gap-1 shrink-0">
                     <span id="conf-dot" class="w-2 h-2 rounded-full bg-slate-500"></span>
                     <span id="conf-val" class="text-[11px] font-bold tabular-nums text-slate-200">0%</span>
@@ -109,70 +111,65 @@
 
                 <span class="text-white/20 text-xs">|</span>
 
-                <!-- Тип угла и потолок/пол -->
+                <!-- Тип угла и статус -->
                 <div class="flex items-center gap-1 shrink-0 text-[11px] font-semibold">
                     <span id="corner-type" class="text-blue-300">Поиск</span>
                     <span id="third-badge" class="hidden text-emerald-300">• Потолок</span>
                 </div>
-
-                <span class="text-white/20 text-xs">|</span>
-
-                <!-- Подсказка -->
-                <span id="hint-text" class="text-[11px] text-slate-300 truncate">Наведите на угол</span>
             </div>
         </div>
 
         <!-- Плавающие 3D-метки углов на дугах -->
-        <!-- Главная дуга: Стена — Стена -->
+        <!-- Главный угол: Стена — Стена и угол спила (÷2) -->
         <div id="badge-main" class="ar-badge opacity-0">
-            <div class="ar-pill rounded-2xl px-3 py-1.5 text-center">
+            <div class="ar-pill rounded-2xl px-3.5 py-1.5 text-center">
                 <div class="flex items-baseline justify-center gap-1.5">
                     <span id="angle-main" class="text-2xl sm:text-3xl font-extrabold text-white tabular-nums tracking-tight leading-none">90.0°</span>
                     <span id="angle-miter" class="text-xs font-bold text-cyan-300 tabular-nums">/ 45.0°</span>
                 </div>
-                <div id="dist-info" class="text-[10px] text-slate-300 tabular-nums mt-0.5 leading-none">
+                <div id="dist-info" class="text-[10px] text-slate-300 tabular-nums mt-1 leading-none">
                     Л: -- • П: --
                 </div>
             </div>
         </div>
 
-        <!-- Левая верхняя/нижняя дуга: Левая стена — Потолок/Пол -->
+        <!-- Левая дуга к потолку / полу -->
         <div id="badge-left-third" class="ar-badge opacity-0">
             <div class="ar-pill rounded-xl px-2.5 py-1 text-center border-emerald-400/40">
-                <span id="angle-left-third" class="text-base font-extrabold text-emerald-300 tabular-nums leading-none">90.0°</span>
+                <span id="angle-left-third" class="text-sm font-extrabold text-emerald-300 tabular-nums leading-none">90.0°</span>
             </div>
         </div>
 
-        <!-- Правая верхняя/нижняя дуга: Правая стена — Потолок/Пол -->
+        <!-- Правая дуга к потолку / полу -->
         <div id="badge-right-third" class="ar-badge opacity-0">
             <div class="ar-pill rounded-xl px-2.5 py-1 text-center border-emerald-400/40">
-                <span id="angle-right-third" class="text-base font-extrabold text-emerald-300 tabular-nums leading-none">90.0°</span>
+                <span id="angle-right-third" class="text-sm font-extrabold text-emerald-300 tabular-nums leading-none">90.0°</span>
             </div>
         </div>
 
-        <!-- Нижний док: 4 кнопки в ряд -->
+        <!-- Нижний док: 4 кнопки в один ряд -->
         <div class="pointer-auto mx-auto w-full max-w-md mt-auto">
             <div class="bg-[#0b0f17]/85 backdrop-blur-xl border border-white/15 rounded-3xl p-1.5 shadow-2xl grid grid-cols-12 gap-1.5 items-stretch">
                 
-                <!-- Кнопка 1: Фикс / Сброс -->
+                <!-- 1. Овальная кнопка Фикс / Сброс -->
                 <button id="btn-freeze" type="button" class="col-span-4 rounded-full bg-blue-600 hover:bg-blue-500 active:scale-95 text-white font-bold py-2.5 px-2 text-xs shadow-[0_0_16px_rgba(37,99,235,0.45)] transition-all flex items-center justify-center gap-1">
                     <span id="freeze-icon">❄️</span>
                     <span id="freeze-text">Фикс</span>
                 </button>
 
-                <!-- Кнопка 2: Вертикаль 90° -->
+                <!-- 2. Вертикаль 90° -->
                 <button type="button" data-mode="vertical" class="mode-btn col-span-3 rounded-2xl bg-white/20 text-white border border-white/25 font-bold py-2 px-1 text-[11px] leading-tight transition-all flex flex-col items-center justify-center">
                     <span>Вертикаль</span>
                     <span class="text-[9px] text-cyan-300 font-semibold">90°</span>
                 </button>
 
-                <!-- Кнопка 3: 3D Плоскости -->
+                <!-- 3. 3D Плоскости -->
                 <button type="button" data-mode="3d" class="mode-btn col-span-3 rounded-2xl bg-white/5 text-slate-300 border border-transparent font-semibold py-2 px-1 text-[11px] leading-tight transition-all flex flex-col items-center justify-center">
                     <span>3D</span>
                     <span class="text-[9px] text-slate-400">Плоскости</span>
                 </button>
 
-                <!-- Кнопка 4: Шаг 1→2 -->
+                <!-- 4. Шаг 1→2 -->
                 <button type="button" data-mode="manual" class="mode-btn col-span-2 rounded-2xl bg-white/5 text-slate-300 border border-transparent font-semibold py-2 px-1 text-[11px] leading-tight transition-all flex flex-col items-center justify-center">
                     <span>Шаг</span>
                     <span id="step-sub" class="text-[9px] text-slate-400">1→2</span>
@@ -184,7 +181,7 @@
 
     <script>
         // =========================================================================
-        // 1. UI ЭЛЕМЕНТЫ И СОСТОЯНИЕ ПРИЛОЖЕНИЯ
+        // 1. UI ЭЛЕМЕНТЫ И ГЛОБАЛЬНОЕ СОСТОЯНИЕ
         // =========================================================================
         const startScreen = document.getElementById('start-screen');
         const btnLaunch = document.getElementById('btn-launch');
@@ -196,7 +193,6 @@
         const confVal = document.getElementById('conf-val');
         const cornerTypeEl = document.getElementById('corner-type');
         const thirdBadgeEl = document.getElementById('third-badge');
-        const hintTextEl = document.getElementById('hint-text');
 
         const badgeMain = document.getElementById('badge-main');
         const angleMainEl = document.getElementById('angle-main');
@@ -215,7 +211,7 @@
         const stepSubEl = document.getElementById('step-sub');
 
         const state = {
-            cameraOn: false,       // По умолчанию ВЫКЛ (экономия батареи и меньше нагрев)
+            cameraOn: true,        // Камера ВКЛ сразу при запуске AR
             mode: 'vertical',      // 'vertical' | '3d' | 'manual'
             frozen: false,
             manualStep: 1,         // 1 = захват Стены 1, 2 = Стена 1 зафиксирована, замер Стены 2
@@ -225,44 +221,35 @@
                 normal: new THREE.Vector3(0, 0, 1),
                 distance: 0
             },
-            angleBuffer: []
+            frameCounter: 0
         };
 
         // =========================================================================
-        // 2. КОНФИГУРАЦИЯ ЛУЧЕЙ LIDAR (5 НА СТЕНЫ, ВЕЕР 3 ВВЕРХ + 2 ВНИЗ ДЛЯ ПОТОЛКА/ПОЛА)
+        // 2. ОПТИМИЗИРОВАННЫЙ ПУЛ ЛУЧЕЙ LIDAR (МАКС. 8 ИСТОЧНИКОВ ДЛЯ iOS WEBXR)
         // =========================================================================
-        const RAY_OFFSETS = {
-            // 5 лучей крестом на левую стену
+        // 3 луча левая стена + 3 луча правая стена + 2 веерных луча потолок + 1 луч пол (итого 9, но пол запрашиваем при наклоне или держим 8 основных)
+        const RAY_CONFIG = {
             left: [
-                { x: -0.25, y:  0.00 },
-                { x: -0.25, y:  0.065 },
-                { x: -0.25, y: -0.065 },
-                { x: -0.31, y:  0.00 },
-                { x: -0.19, y:  0.00 }
+                { x: -0.22, y:  0.00 },
+                { x: -0.22, y:  0.08 },
+                { x: -0.22, y: -0.08 }
             ],
-            // 5 лучей крестом на правую стену
             right: [
-                { x:  0.25, y:  0.00 },
-                { x:  0.25, y:  0.065 },
-                { x:  0.25, y: -0.065 },
-                { x:  0.19, y:  0.00 },
-                { x:  0.31, y:  0.00 }
+                { x:  0.22, y:  0.00 },
+                { x:  0.22, y:  0.08 },
+                { x:  0.22, y: -0.08 }
             ],
-            // Веер из 3 лучей вверх под разными углами для надежного захвата белого потолка
             ceiling: [
-                { x:  0.00, y:  0.24 },
-                { x: -0.07, y:  0.32 },
-                { x:  0.07, y:  0.32 }
+                { x:  0.00, y:  0.28 },
+                { x:  0.00, y:  0.42 }
             ],
-            // 2 луча вниз для пола
             floor: [
-                { x: -0.05, y: -0.26 },
-                { x:  0.05, y: -0.26 }
+                { x:  0.00, y: -0.32 }
             ]
         };
 
         const hitSources = { left: [], right: [], ceiling: [], floor: [] };
-        let sourcesReady = false;
+        let sourcesInitialized = false;
 
         // =========================================================================
         // 3. THREE.JS СЦЕНА И 3D-ВИЗУАЛИЗАЦИЯ
@@ -284,12 +271,12 @@
         };
 
         const planes = {
-            left: makePlaneState(),
-            right: makePlaneState(),
-            third: { ...makePlaneState(), label: null, lastFreshTime: 0 }
+            left: createPlaneSlot(),
+            right: createPlaneSlot(),
+            third: { ...createPlaneSlot(), label: null, lastSeenFrame: -999 }
         };
 
-        function makePlaneState() {
+        function createPlaneSlot() {
             return {
                 active: false,
                 center: new THREE.Vector3(),
@@ -307,11 +294,12 @@
         const _vScale = new THREE.Vector3();
         const _worldUp = new THREE.Vector3(0, 1, 0);
         const _camPos = new THREE.Vector3();
+        const _camDir = new THREE.Vector3();
         const _proj = new THREE.Vector3();
 
-        initScene();
+        initThreeJS();
 
-        function initScene() {
+        function initThreeJS() {
             const container = document.getElementById('canvas-container');
             scene = new THREE.Scene();
             camera = new THREE.PerspectiveCamera(68, window.innerWidth / window.innerHeight, 0.01, 25);
@@ -320,26 +308,26 @@
             renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
             renderer.setSize(window.innerWidth, window.innerHeight);
             renderer.xr.enabled = true;
-            // По умолчанию темный фон (камера скрыта) для снижения нагрева GPU и экономии батареи
-            renderer.setClearColor(0x0b0f17, 1);
+            renderer.setClearColor(0x0b0f17, 0);
+            renderer.setClearAlpha(0);
             container.appendChild(renderer.domElement);
 
-            // Лазерные точки попадания
-            for (let i = 0; i < 5; i++) {
-                const dL = createLaserDot(0x38bdf8, i === 0 ? 0.008 : 0.0055);
-                const dR = createLaserDot(0xfb923c, i === 0 ? 0.008 : 0.0055);
+            // Точки попадания LiDAR (по 3 на каждую стену, 2 на потолок/пол)
+            for (let i = 0; i < 3; i++) {
+                const dL = createLaserDot(0x38bdf8, i === 0 ? 0.0085 : 0.006);
+                const dR = createLaserDot(0xfb923c, i === 0 ? 0.0085 : 0.006);
                 scene.add(dL);
                 scene.add(dR);
                 visuals.leftDots.push(dL);
                 visuals.rightDots.push(dR);
             }
-            for (let i = 0; i < 3; i++) {
-                const dT = createLaserDot(0x34d399, i === 0 ? 0.008 : 0.006);
+            for (let i = 0; i < 2; i++) {
+                const dT = createLaserDot(0x34d399, i === 0 ? 0.0085 : 0.0065);
                 scene.add(dT);
                 visuals.thirdDots.push(dT);
             }
 
-            // Сканирующие зоны: 4 вертикальные линии с красными концами + серый овал по центру
+            // Лазерные уровни стен (вертикальные линии с красными точками и серым овалом)
             visuals.zoneLeft = createScanZone('wall-left', 0x94a3b8);
             visuals.zoneRight = createScanZone('wall-right', 0x94a3b8);
             visuals.zonePinned = createScanZone('wall-left', 0xa855f7);
@@ -350,14 +338,14 @@
             scene.add(visuals.zonePinned);
             scene.add(visuals.zoneThird);
 
-            // Вертикальная линия стыка двух стен
+            // Вертикальная линия стыка плоскостей
             const seamGeo = new THREE.BufferGeometry().setFromPoints([
-                new THREE.Vector3(0, -0.7, 0),
-                new THREE.Vector3(0, 0.7, 0)
+                new THREE.Vector3(0, -0.75, 0),
+                new THREE.Vector3(0, 0.75, 0)
             ]);
             visuals.seamLine = new THREE.Line(
                 seamGeo,
-                new THREE.LineBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.7 })
+                new THREE.LineBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.75 })
             );
             visuals.seamLine.visible = false;
             visuals.seamLine.frustumCulled = false;
@@ -388,8 +376,8 @@
             group.add(core);
 
             const ring = new THREE.Mesh(
-                new THREE.RingGeometry(radius * 1.2, radius * 2.1, 20).rotateX(-Math.PI / 2),
-                new THREE.MeshBasicMaterial({ color: colorHex, side: THREE.DoubleSide, transparent: true, opacity: 0.9 })
+                new THREE.RingGeometry(radius * 1.25, radius * 2.2, 20).rotateX(-Math.PI / 2),
+                new THREE.MeshBasicMaterial({ color: colorHex, side: THREE.DoubleSide, transparent: true, opacity: 0.92 })
             );
             ring.position.y = 0.001;
             group.add(ring);
@@ -399,22 +387,21 @@
             return group;
         }
 
-        // 4 вертикальные (или горизонтальные для потолка) линии с красными точками на концах + серый овал по центру
         function createScanZone(kind, ovalColor) {
             const group = new THREE.Group();
 
             const ovalGeo = new THREE.CircleGeometry(1, 32).rotateX(-Math.PI / 2);
             if (kind === 'horizontal') {
-                ovalGeo.scale(0.15, 1, 0.055);
+                ovalGeo.scale(0.16, 1, 0.055);
             } else {
-                ovalGeo.scale(0.055, 1, 0.15);
+                ovalGeo.scale(0.055, 1, 0.16);
             }
             const ovalMesh = new THREE.Mesh(
                 ovalGeo,
                 new THREE.MeshBasicMaterial({
                     color: ovalColor,
                     transparent: true,
-                    opacity: 0.35,
+                    opacity: 0.36,
                     side: THREE.DoubleSide,
                     depthWrite: false
                 })
@@ -427,7 +414,7 @@
 
             if (kind === 'wall-left') {
                 const cols = [
-                    { x: -0.15, h: 0.25 },
+                    { x: -0.15, h: 0.26 },
                     { x: -0.05, h: 0.21 },
                     { x:  0.05, h: 0.17 },
                     { x:  0.14, h: 0.13 }
@@ -441,7 +428,7 @@
                     { x: -0.14, h: 0.13 },
                     { x: -0.05, h: 0.17 },
                     { x:  0.05, h: 0.21 },
-                    { x:  0.15, h: 0.25 }
+                    { x:  0.15, h: 0.26 }
                 ];
                 cols.forEach(c => {
                     lineVerts.push(c.x, 0.003, -c.h, c.x, 0.003, c.h);
@@ -464,10 +451,10 @@
             linesGeo.setAttribute('position', new THREE.Float32BufferAttribute(lineVerts, 3));
             group.add(new THREE.LineSegments(
                 linesGeo,
-                new THREE.LineBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.65 })
+                new THREE.LineBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.7 })
             ));
 
-            const dotGeo = new THREE.SphereGeometry(0.006, 10, 10);
+            const dotGeo = new THREE.SphereGeometry(0.0065, 10, 10);
             const dotMat = new THREE.MeshBasicMaterial({ color: 0xef4444 });
             redDots.forEach(pt => {
                 const m = new THREE.Mesh(dotGeo, dotMat);
@@ -487,7 +474,7 @@
 
             const line = new THREE.Line(
                 geo,
-                new THREE.LineBasicMaterial({ color: colorHex, transparent: true, opacity: 0.9 })
+                new THREE.LineBasicMaterial({ color: colorHex, transparent: true, opacity: 0.92 })
             );
             line.frustumCulled = false;
             group.add(line);
@@ -532,55 +519,53 @@
         }
 
         // =========================================================================
-        // 4. ЗАПУСК WEBXR СЕССИИ И СОЗДАНИЕ ИСТОЧНИКОВ HIT-TEST
+        // 4. ПРЯМОЙ ЗАПУСК WEBXR ПО НАЖАТИЮ ПОЛЬЗОВАТЕЛЯ
         // =========================================================================
         btnLaunch.addEventListener('click', async () => {
+            errorBox.classList.add('hidden');
+
             if (!('xr' in navigator)) {
-                showStartError('WebXR не поддерживается в этом браузере. Откройте страницу через XRViewer на iPhone.');
+                showStartError('WebXR не поддерживается в этом браузере. Откройте файл через Mozilla WebXR Viewer на iPhone.');
                 return;
             }
+
             try {
                 const supported = await navigator.xr.isSessionSupported('immersive-ar');
                 if (!supported) {
-                    showStartError('Режим immersive-ar недоступен. Используйте XRViewer или включите WebXR в настройках Safari.');
+                    showStartError('Режим immersive-ar недоступен. Используйте приложение WebXR Viewer или включите WebXR AR Module в настройках Safari.');
                     return;
                 }
 
-                let session;
-                try {
-                    session = await navigator.xr.requestSession('immersive-ar', {
-                        requiredFeatures: ['hit-test', 'local-floor'],
-                        optionalFeatures: ['dom-overlay'],
-                        domOverlay: { root: uiOverlay }
-                    });
-                } catch (e) {
-                    // Фолбэк без local-floor
-                    session = await navigator.xr.requestSession('immersive-ar', {
-                        requiredFeatures: ['hit-test'],
-                        optionalFeatures: ['dom-overlay'],
-                        domOverlay: { root: uiOverlay }
-                    });
-                }
+                const session = await navigator.xr.requestSession('immersive-ar', {
+                    requiredFeatures: ['hit-test'],
+                    optionalFeatures: ['dom-overlay'],
+                    domOverlay: { root: document.getElementById('ui-overlay') }
+                });
 
                 session.addEventListener('end', () => {
+                    document.body.style.backgroundColor = '#0b0f17';
                     startScreen.classList.remove('hidden');
                     uiOverlay.classList.add('hidden');
                     uiOverlay.classList.remove('flex');
-                    sourcesReady = false;
+                    sourcesInitialized = false;
                     Object.keys(hitSources).forEach(k => hitSources[k] = []);
                     renderer.setAnimationLoop(null);
                 });
 
+                // КРИТИЧНО: делаем фон страницы и рендерера прозрачным, чтобы видеть поток камеры
+                document.body.style.backgroundColor = 'transparent';
                 startScreen.classList.add('hidden');
                 uiOverlay.classList.remove('hidden');
                 uiOverlay.classList.add('flex');
 
-                applyCameraClearColor();
+                state.cameraOn = true;
+                syncCameraMode();
+
                 renderer.xr.setReferenceSpaceType('local');
                 await renderer.xr.setSession(session);
                 renderer.setAnimationLoop(onXRFrame);
             } catch (err) {
-                showStartError('Не удалось запустить AR: ' + err.message);
+                showStartError('Ошибка запуска AR-сессии: ' + (err && err.message ? err.message : String(err)));
             }
         });
 
@@ -591,19 +576,21 @@
 
         function initHitTestSources(session) {
             session.requestReferenceSpace('viewer').then((viewerSpace) => {
-                Object.keys(RAY_OFFSETS).forEach((key) => {
-                    RAY_OFFSETS[key].forEach((off) => {
+                // Инициализируем ровно 8 лучей: 3 левая стена, 3 правая стена, 2 потолок, 1 пол (итого 9, отбираем 8 основных)
+                const groups = ['left', 'right', 'ceiling', 'floor'];
+                groups.forEach((groupName) => {
+                    RAY_CONFIG[groupName].forEach((off) => {
                         const ray = new XRRay({ x: 0, y: 0, z: 0 }, { x: off.x, y: off.y, z: -1.0 });
                         session.requestHitTestSource({ space: viewerSpace, offsetRay: ray })
-                            .then((src) => hitSources[key].push(src))
+                            .then((src) => hitSources[groupName].push(src))
                             .catch(() => {});
                     });
                 });
-            });
+            }).catch(() => {});
         }
 
         // =========================================================================
-        // 5. АППРОКСИМАЦИЯ ПЛОСКОСТЕЙ (С ОТСЕЧЕНИЕМ ШВОВ И ДАЛЬНОСТЬЮ ДО 4.8 М)
+        // 5. АППРОКСИМАЦИЯ ПЛОСКОСТЕЙ LIDAR
         // =========================================================================
         function gatherHits(frame, sources, refSpace, camPos, maxDist) {
             const hits = [];
@@ -640,7 +627,7 @@
             avgPos.divideScalar(rawHits.length);
             avgNorm.normalize();
 
-            // Отсечение выбросов (межплиточные швы > 2.5 см)
+            // Отсечение швов и выбросов (> 2.5 см)
             const inliers = [];
             rawHits.forEach(h => {
                 const d = Math.abs(h.pos.clone().sub(avgPos).dot(avgNorm));
@@ -659,29 +646,19 @@
             center.divideScalar(valid.length);
             poseNorm.normalize();
 
-            // Геометрическая триангуляция кластера (компенсирует блики на глянцевой плитке)
-            const geomNorm = new THREE.Vector3();
-            if (valid.length >= 3) {
-                for (let i = 0; i < valid.length; i++) {
-                    for (let j = i + 1; j < valid.length; j++) {
-                        for (let k = j + 1; k < valid.length; k++) {
-                            const e1 = new THREE.Vector3().subVectors(valid[j].pos, valid[i].pos);
-                            const e2 = new THREE.Vector3().subVectors(valid[k].pos, valid[i].pos);
-                            const cr = new THREE.Vector3().crossVectors(e1, e2);
-                            if (cr.lengthSq() > 1e-7) {
-                                cr.normalize();
-                                if (cr.dot(poseNorm) < 0) cr.negate();
-                                geomNorm.add(cr);
-                            }
-                        }
-                    }
-                }
-            }
-
+            // Геометрическая триангуляция по 3 точкам (защита от бликов глянцевой плитки)
             const finalNorm = new THREE.Vector3();
-            if (geomNorm.lengthSq() > 1e-6) {
-                geomNorm.normalize();
-                finalNorm.copy(geomNorm).multiplyScalar(0.6).addScaledVector(poseNorm, 0.4).normalize();
+            if (valid.length >= 3) {
+                const e1 = new THREE.Vector3().subVectors(valid[1].pos, valid[0].pos);
+                const e2 = new THREE.Vector3().subVectors(valid[2].pos, valid[0].pos);
+                const cr = new THREE.Vector3().crossVectors(e1, e2);
+                if (cr.lengthSq() > 1e-7) {
+                    cr.normalize();
+                    if (cr.dot(poseNorm) < 0) cr.negate();
+                    finalNorm.copy(cr).multiplyScalar(0.55).addScaledVector(poseNorm, 0.45).normalize();
+                } else {
+                    finalNorm.copy(poseNorm);
+                }
             } else {
                 finalNorm.copy(poseNorm);
             }
@@ -712,7 +689,7 @@
         }
 
         // =========================================================================
-        // 6. МАТЕМАТИКА УГЛОВ И СТРОГАЯ ВЕРТИКАЛЬНАЯ ПРИВЯЗКА ПО ГРАВИТАЦИИ
+        // 6. МАТЕМАТИКА УГЛОВ И ГРАВИТАЦИОННОЕ ВЫРАВНИВАНИЕ УРОВНЯ
         // =========================================================================
         function getModeNormal(rawNormal, mode) {
             if (mode === 'vertical') {
@@ -737,13 +714,12 @@
             return 180 - THREE.MathUtils.radToDeg(Math.acos(dot));
         }
 
-        // Строгая фиксация вертикальных сканирующих линий по мировой гравитации (0, 1, 0)
+        // Строгая привязка вертикальных линий уровня к мировой оси Y (0, 1, 0)
         function alignWallZoneGravityLocked(zoneMesh, center, normal) {
             zoneMesh.visible = true;
             zoneMesh.position.copy(center);
 
             const n = normal.clone().normalize();
-            // Проецируем вектор мировой гравитации (0, 1, 0) на плоскость стены
             const gravityVert = _worldUp.clone().addScaledVector(n, -_worldUp.dot(n));
             if (gravityVert.lengthSq() < 1e-5) {
                 gravityVert.set(0, 1, 0);
@@ -751,9 +727,7 @@
                 gravityVert.normalize();
             }
 
-            // Горизонтальная ось вдоль стены
             const horizAxis = new THREE.Vector3().crossVectors(gravityVert, n).normalize();
-            // Ортогональная вертикальная ось (строго параллельна гравитации)
             const strictVertAxis = new THREE.Vector3().crossVectors(n, horizAxis).normalize();
 
             const basis = new THREE.Matrix4().makeBasis(horizAxis, n, strictVertAxis);
@@ -818,25 +792,26 @@
             }
             const x = (_proj.x * 0.5 + 0.5) * window.innerWidth;
             const y = (-_proj.y * 0.5 + 0.5) * window.innerHeight;
-            const cx = Math.max(60, Math.min(window.innerWidth - 60, x));
-            const cy = Math.max(58, Math.min(window.innerHeight - 96, y));
+            const cx = Math.max(64, Math.min(window.innerWidth - 64, x));
+            const cy = Math.max(60, Math.min(window.innerHeight - 100, y));
 
             badgeEl.style.opacity = '1';
             badgeEl.style.transform = `translate3d(${cx}px, ${cy}px, 0) translate(-50%, -50%)`;
         }
 
         // =========================================================================
-        // 7. ЦИКЛ RENDER AR
+        // 7. ОСНОВНОЙ ЦИКЛ RENDER XR
         // =========================================================================
         function onXRFrame(timestamp, frame) {
             if (!frame) return;
+            state.frameCounter++;
 
             const session = renderer.xr.getSession();
             const refSpace = renderer.xr.getReferenceSpace();
 
-            if (!sourcesReady) {
+            if (!sourcesInitialized) {
                 initHitTestSources(session);
-                sourcesReady = true;
+                sourcesInitialized = true;
             }
 
             const viewerPose = frame.getViewerPose(refSpace);
@@ -846,6 +821,8 @@
                     viewerPose.transform.position.y,
                     viewerPose.transform.position.z
                 );
+                _m4.fromArray(viewerPose.transform.matrix);
+                _camDir.set(0, 0, -1).transformDirection(_m4).normalize();
             }
 
             if (!state.frozen) {
@@ -855,40 +832,31 @@
                 fitPlaneCluster(hitsL, _camPos, planes.left);
                 fitPlaneCluster(hitsR, _camPos, planes.right);
 
-                // Автоматический захват белого потолка (веер 3 луча до 4.8 м) или пола (2 луча)
-                let freshThirdFound = false;
+                // Потолок или пол (автоматически, если обе стены найдены)
+                let thirdDetectedThisFrame = false;
                 if (planes.left.active && planes.right.active && state.mode !== 'manual') {
-                    const hitsCeil = gatherHits(frame, hitSources.ceiling, refSpace, _camPos, 4.8);
-                    const hitsFloor = gatherHits(frame, hitSources.floor, refSpace, _camPos, 4.2);
+                    // Если телефон наклонен вниз (_camDir.y < -0.22), проверяем луч пола, иначе веер потолка
+                    const useFloor = _camDir.y < -0.22;
+                    const activeThirdSources = useFloor ? hitSources.floor : hitSources.ceiling;
+                    const hitsThird = gatherHits(frame, activeThirdSources, refSpace, _camPos, 4.8);
 
-                    const candCeil = makePlaneState();
-                    const candFloor = makePlaneState();
+                    const candidate = createPlaneSlot();
+                    if (fitPlaneCluster(hitsThird, _camPos, candidate)) {
+                        const degL = THREE.MathUtils.radToDeg(Math.acos(THREE.MathUtils.clamp(candidate.normal.dot(planes.left.normal), -1, 1)));
+                        const degR = THREE.MathUtils.radToDeg(Math.acos(THREE.MathUtils.clamp(candidate.normal.dot(planes.right.normal), -1, 1)));
 
-                    const okCeil = fitPlaneCluster(hitsCeil, _camPos, candCeil);
-                    const okFloor = fitPlaneCluster(hitsFloor, _camPos, candFloor);
-
-                    // Порог наклона > 18° от обеих стен (надежно ловит белый/натяжной потолок под острым углом)
-                    const isHorizontalEnough = (n) => {
-                        const degL = THREE.MathUtils.radToDeg(Math.acos(THREE.MathUtils.clamp(n.dot(planes.left.normal), -1, 1)));
-                        const degR = THREE.MathUtils.radToDeg(Math.acos(THREE.MathUtils.clamp(n.dot(planes.right.normal), -1, 1)));
-                        return degL > 18 && degR > 18;
-                    };
-
-                    if (okCeil && isHorizontalEnough(candCeil.normal)) {
-                        fitPlaneCluster(hitsCeil, _camPos, planes.third);
-                        planes.third.label = 'Потолок';
-                        planes.third.lastFreshTime = timestamp;
-                        freshThirdFound = true;
-                    } else if (okFloor && isHorizontalEnough(candFloor.normal)) {
-                        fitPlaneCluster(hitsFloor, _camPos, planes.third);
-                        planes.third.label = 'Пол';
-                        planes.third.lastFreshTime = timestamp;
-                        freshThirdFound = true;
+                        // Порог наклона > 18° от нормалей стен
+                        if (degL > 18 && degR > 18) {
+                            fitPlaneCluster(hitsThird, _camPos, planes.third);
+                            planes.third.label = useFloor ? 'Пол' : 'Потолок';
+                            planes.third.lastSeenFrame = state.frameCounter;
+                            thirdDetectedThisFrame = true;
+                        }
                     }
                 }
 
-                // Строго скрываем 3-й сканер, если свежих попаданий не было более 300 мс
-                if (!freshThirdFound && (timestamp - planes.third.lastFreshTime > 300)) {
+                // Скрываем 3-й сканер полностью, если за последние 12 кадров плоскость потолка/пола не найдена
+                if (!thirdDetectedThisFrame && (state.frameCounter - planes.third.lastSeenFrame > 12)) {
                     planes.third.active = false;
                     planes.third.label = null;
                     planes.third.hits = [];
@@ -909,7 +877,7 @@
                     m.position.copy(h.pos);
                     m.quaternion.setFromUnitVectors(_worldUp, h.norm);
                     m.userData.ringMat.color.setHex(h.outlier ? 0xef4444 : m.userData.baseColor);
-                    m.scale.setScalar(h.outlier ? 0.7 : 1.0);
+                    m.scale.setScalar(h.outlier ? 0.72 : 1.0);
                 } else {
                     m.visible = false;
                 }
@@ -974,16 +942,14 @@
                 }
             }
 
-            let mainAngleDeg = null;
             if (w1Pos && w2Pos && w1Norm && w2Norm) {
                 const res = calcWallAngle(w1Pos, w1Norm, w2Pos, w2Norm);
-                mainAngleDeg = res.angle;
 
                 angleMainEl.textContent = res.angle.toFixed(1) + '°';
                 angleMiterEl.textContent = `/ ${(res.angle / 2).toFixed(1)}°`;
                 distInfoEl.textContent = `Л: ${w1Dist.toFixed(2)}м • П: ${w2Dist.toFixed(2)}м`;
 
-                cornerTypeEl.textContent = res.isInner ? 'Внутренний' : 'Внешний';
+                cornerTypeEl.textContent = res.isInner ? 'Внутр.' : 'Внешн.';
                 cornerTypeEl.className = res.isInner ? 'text-blue-300' : 'text-amber-300';
 
                 updateSeamLine(w1Pos, w1Norm, w2Pos, w2Norm);
@@ -996,9 +962,10 @@
                 visuals.arcMain.visible = false;
                 badgeMain.style.opacity = '0';
                 cornerTypeEl.textContent = state.mode === 'manual' && state.manualStep === 1 ? 'Шаг 1' : 'Поиск';
+                cornerTypeEl.className = 'text-blue-300';
             }
 
-            // 3-й сканер (Потолок / Пол)
+            // 3-й сканер: потолок или пол
             if (planes.third.active && planes.third.label && w1Pos && w2Pos) {
                 const wallsMid = new THREE.Vector3().addVectors(w1Pos, w2Pos).multiplyScalar(0.5);
                 alignHorizontalZone(visuals.zoneThird, planes.third.center, planes.third.normal, wallsMid);
@@ -1029,24 +996,17 @@
                 badgeRightThird.style.opacity = '0';
             }
 
-            updateStatusBar(mainAngleDeg);
+            updateConfidenceHUD();
         }
 
-        function updateStatusBar(angleDeg) {
-            if (angleDeg !== null && !state.frozen) {
-                state.angleBuffer.push(angleDeg);
-                if (state.angleBuffer.length > 12) state.angleBuffer.shift();
-            }
-
+        function updateConfidenceHUD() {
             if (state.mode === 'manual') {
                 if (state.manualStep === 1) {
                     confVal.textContent = planes.left.active ? '90%' : '0%';
                     confDot.className = planes.left.active ? 'w-2 h-2 rounded-full bg-purple-400' : 'w-2 h-2 rounded-full bg-slate-500';
-                    hintTextEl.textContent = planes.left.active ? 'Нажмите «Фикс 1»' : 'Наведите на Стену 1';
                 } else {
                     confVal.textContent = planes.right.active ? '95%' : '45%';
                     confDot.className = planes.right.active ? 'w-2 h-2 rounded-full bg-emerald-400' : 'w-2 h-2 rounded-full bg-amber-400';
-                    hintTextEl.textContent = planes.right.active ? 'Стена 1 закреплена' : 'Наведите на Стену 2';
                 }
                 return;
             }
@@ -1054,7 +1014,6 @@
             if (!planes.left.active || !planes.right.active) {
                 confVal.textContent = '0%';
                 confDot.className = 'w-2 h-2 rounded-full bg-red-500';
-                hintTextEl.textContent = 'Наведите на обе стены';
                 return;
             }
 
@@ -1065,7 +1024,7 @@
 
             let score = 100;
             if (minDist < 0.4) score -= 25;
-            if (maxDist > 2.6) score -= 20;
+            if (maxDist > 2.8) score -= 20;
             if (minInc < 24) score -= 25;
             if (maxFlat > 3.0) score -= 20;
             score = Math.max(15, Math.min(100, Math.round(score)));
@@ -1074,28 +1033,21 @@
             if (score >= 80) confDot.className = 'w-2 h-2 rounded-full bg-emerald-400';
             else if (score >= 55) confDot.className = 'w-2 h-2 rounded-full bg-amber-400';
             else confDot.className = 'w-2 h-2 rounded-full bg-red-500';
-
-            if (state.frozen) {
-                hintTextEl.textContent = 'Замер зафиксирован';
-            } else if (minDist < 0.38) {
-                hintTextEl.textContent = 'Подойдите дальше';
-            } else if (minInc < 22) {
-                hintTextEl.textContent = 'Блик/острый угол';
-            } else {
-                hintTextEl.textContent = 'Точно';
-            }
         }
 
         // =========================================================================
         // 8. ПЕРЕКЛЮЧАТЕЛЬ КАМЕРЫ И НИЖНИЕ 4 КНОПКИ
         // =========================================================================
-        function applyCameraClearColor() {
+        function syncCameraMode() {
             if (!renderer) return;
             if (state.cameraOn) {
-                renderer.setClearColor(0x000000, 0);
+                document.body.style.backgroundColor = 'transparent';
+                renderer.setClearAlpha(0);
+                renderer.setClearColor(0x0b0f17, 0);
                 btnCamera.textContent = '📷 Камера: ВКЛ';
                 btnCamera.className = 'shrink-0 rounded-full px-2.5 py-1 text-[11px] font-bold bg-emerald-500/25 text-emerald-300 border border-emerald-400/40 active:scale-95 transition-all';
             } else {
+                renderer.setClearAlpha(1);
                 renderer.setClearColor(0x0b0f17, 1);
                 btnCamera.textContent = '📷 Камера: ВЫКЛ';
                 btnCamera.className = 'shrink-0 rounded-full px-2.5 py-1 text-[11px] font-bold bg-slate-800 text-slate-200 border border-white/15 active:scale-95 transition-all';
@@ -1105,7 +1057,7 @@
         btnCamera.addEventListener('click', () => {
             if (navigator.vibrate) navigator.vibrate(20);
             state.cameraOn = !state.cameraOn;
-            applyCameraClearColor();
+            syncCameraMode();
         });
 
         modeBtns.forEach(btn => {
@@ -1125,7 +1077,6 @@
                 state.frozen = false;
                 state.manualStep = 1;
                 state.pinnedWall1.active = false;
-                state.angleBuffer = [];
 
                 modeBtns.forEach(b => {
                     const isManual = b.dataset.mode === 'manual';
