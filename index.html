@@ -165,7 +165,7 @@
             </div>
 
             <div id="xr-warning" class="hidden bg-amber-950/75 border border-amber-500/40 text-amber-200 p-3 rounded-xl mb-4 text-[11px] leading-relaxed">
-                WebXR AR недоступен в текущем браузере. На iPhone откройте страницу через <b>WebXR Viewer</b>. Для проверки камеры используйте кнопку «Проверить камеру и 3D-схему».
+                WebXR AR недоступен в текущем браузере. На iPhone откройте страницу через <b>WebXR Viewer</b>. Для проверки камеры используйте кнопку «Камера + 3D-схема».
             </div>
         </div>
 
@@ -174,7 +174,7 @@
                 Запустить LiDAR-сканер
             </button>
             <button id="btn-start-sim" class="w-full bg-slate-800 hover:bg-slate-700 active:scale-[0.98] text-slate-200 font-semibold py-3 px-6 rounded-2xl text-xs border border-slate-700 transition-all">
-                Проверить камеру и 3D-схему
+                Камера + 3D-схема
             </button>
         </div>
     </div>
@@ -1373,6 +1373,11 @@
                 appState.cameraStream = stream;
                 cameraFeedEl.srcObject = stream;
                 cameraStageEl.style.display = 'block';
+                // На iOS видео должно оставаться нижним полноэкранным слоем,
+                // а прозрачный WebGL canvas — только рисовать поверх него метки.
+                cameraStageEl.style.zIndex = '0';
+                renderer.domElement.style.background = 'transparent';
+                renderer.domElement.style.zIndex = '1';
                 cameraFeedEl.style.transform = `scale(${appState.cameraZoom})`;
                 await new Promise((resolve, reject) => {
                     if (cameraFeedEl.readyState >= 2) return resolve();
@@ -1540,9 +1545,20 @@
             scene.add(simGroup);
 
             const wallGeo = new THREE.PlaneGeometry(1.6, 2.0);
-            const wallMatLeft = new THREE.MeshStandardMaterial({ color: 0x161f30, roughness: 0.7, side: THREE.DoubleSide });
-            const wallMatRight = new THREE.MeshStandardMaterial({ color: 0x1d283d, roughness: 0.7, side: THREE.DoubleSide });
-            const ceilMat = new THREE.MeshStandardMaterial({ color: 0x111827, roughness: 0.8, side: THREE.DoubleSide });
+            // Поверхности симулятора не должны закрывать живое видео камеры.
+            // Полупрозрачные материалы оставляют изображение камеры видимым под 3D-схемой.
+            const wallMatLeft = new THREE.MeshBasicMaterial({
+                color: 0x38bdf8, transparent: true, opacity: 0.10,
+                side: THREE.DoubleSide, depthWrite: false
+            });
+            const wallMatRight = new THREE.MeshBasicMaterial({
+                color: 0xfb923c, transparent: true, opacity: 0.10,
+                side: THREE.DoubleSide, depthWrite: false
+            });
+            const ceilMat = new THREE.MeshBasicMaterial({
+                color: 0x34d399, transparent: true, opacity: 0.08,
+                side: THREE.DoubleSide, depthWrite: false
+            });
 
             simWallLeftMesh = new THREE.Mesh(wallGeo, wallMatLeft);
             simWallRightMesh = new THREE.Mesh(wallGeo, wallMatRight);
