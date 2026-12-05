@@ -36,10 +36,30 @@
             -webkit-user-select: none;
             touch-action: manipulation;
         }
+        #camera-feed {
+            z-index: 0;
+            background: #060911;
+            transform: scale(1);
+            transform-origin: center center;
+        }
         #canvas-container {
             position: fixed;
             inset: 0;
-            z-index: 0;
+            z-index: 1;
+            background: transparent;
+            pointer-events: none;
+        }
+        #canvas-container canvas {
+            display: block;
+            width: 100%;
+            height: 100%;
+            background: transparent !important;
+        }
+        #camera-zoom-panel {
+            width: min(92vw, 360px);
+            background: rgba(8, 13, 24, .78);
+            backdrop-filter: blur(8px);
+            -webkit-backdrop-filter: blur(8px);
         }
         /* Фоновое видео камеры при включении режима "Камера" (экономный режим по умолчанию выключен) */
         #camera-feed {
@@ -158,6 +178,13 @@
                     Без камеры
                 </button>
             </div>
+            <div id="camera-zoom-panel" class="hidden pointer-auto mt-1 rounded-xl border border-white/15 px-3 py-2 shadow-lg">
+                <div class="flex items-center justify-between gap-3 text-[10px] text-slate-200">
+                    <span class="font-semibold">Цифровой зум камеры</span>
+                    <span id="camera-zoom-value" class="font-bold tabular-nums text-cyan-300">1.0×</span>
+                </div>
+                <input id="camera-zoom" aria-label="Увеличение камеры" type="range" min="1" max="3" step="0.1" value="1" class="w-full mt-1 accent-cyan-400">
+            </div>
         </div>
 
         <!-- 2. ПЛАВАЮЩИЕ МЕТКИ УГЛОВ НА 3D-ДУГАХ -->
@@ -240,6 +267,9 @@
         const guidanceText = document.getElementById('guidance-text');
         const btnCameraToggle = document.getElementById('btn-camera-toggle');
         const cameraFeedEl = document.getElementById('camera-feed');
+        const cameraZoomPanel = document.getElementById('camera-zoom-panel');
+        const cameraZoomInput = document.getElementById('camera-zoom');
+        const cameraZoomValue = document.getElementById('camera-zoom-value');
 
         // Плавающие 3D-метки углов на дугах
         const badgeWallWall = document.getElementById('badge-wall-wall');
@@ -266,6 +296,7 @@
             isSimulator: false,
             cameraEnabled: false, // По умолчанию без камеры — меньше нагрев и расход батареи
             cameraStream: null,
+            cameraZoom: 1,
             manualStep: 1, // 1 = захват Стены 1, 2 = Стена 1 зафиксирована, наведение на Стену 2
             pinnedWall1: {
                 active: false,
@@ -377,6 +408,8 @@
             renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.25));
             renderer.setSize(window.innerWidth, window.innerHeight);
             renderer.setClearColor(0x000000, 0);
+            renderer.setClearAlpha(0);
+            renderer.autoClear = true;
             renderer.xr.enabled = true;
             renderer.xr.setFramebufferScaleFactor(0.7);
             container.appendChild(renderer.domElement);
@@ -1257,57 +1290,108 @@
         // =========================================================================
         // 10. УПРАВЛЕНИЕ 4 КНОПКАМИ НИЖНЕЙ ПАНЕЛИ И ПЕРЕКЛЮЧАТЕЛЕМ КАМЕРЫ
         // =========================================================================
+        function setCameraZoom(value) {
+            const zoom = THREE.MathUtils.clamp(Number(value) || 1, 1, 3);
+            appState.cameraZoom = zoom;
+            cameraFeedEl.style.transform = `scale(${zoom})`;
+            cameraZoomInput.value = String(zoom);
+            cameraZoomValue.textContent = `${zoom.toFixed(1)}×`;
+        }
+
         async function setCameraEnabled(enable) {
-            // В immersive-ar камера принадлежит WebXR. Второй getUserMedia
-            // видеопоток может прервать AR-сессию, поэтому запрещаем его.
+            // В immersive-ar камера принадлежит XRViewer. Не запускаем второй
+            // getUserMedia: WebXR не предоставляет универсального доступа к zoom камеры.
             if (enable && renderer.xr.isPresenting) {
                 appState.cameraEnabled = false;
-                cameraFeedEl.srcObject = null;
-                cameraFeedEl.style.display = 'none';
-                guidanceText.textContent = 'Камера уже работает через AR-сканер';
-                btnCameraToggle.textContent = 'Камера AR';
+                guidanceText.textContent = 'Камера AR управляется XRViewer; отдельный видеопоток отключён';
                 return;
             }
 
             if (!enable) {
                 appState.cameraEnabled = false;
                 if (appState.cameraStream) {
-                    appState.cameraStream.getTracks().forEach((track) => track.stop());
+                    appState.cameraStream.getTracks().forEach((track) => {
+                        track.onended = null;
+                        track.stop();
+                    });
                     appState.cameraStream = null;
                 }
+                cameraFeedEl.pause();
                 cameraFeedEl.srcObject = null;
                 cameraFeedEl.style.display = 'none';
-                btnCameraToggle.textContent = 'Без камеры';
-                btnCameraToggle.className = 'ml-auto shrink-0 rounded-full px-2 py-0.5 text-[10px] font-bold border transition-all bg-slate-800/90 text-slate-300 border-white/15 hover:bg-slate-700';
+                cameraZoomPanel.classList.add('hidden');
+                setCameraZoom(1);
+                btnCameraToggle.textContent = renderer.xr.isPresenting ? 'Завершить AR' : 'Камера ВКЛ';
+                if (!renderer.xr.isPresenting) {
+                    btnCameraToggle.className = 'ml-auto shrink-0 rounded-full px-2 py-0.5 text-[10px] font-bold border transition-all bg-slate-800/90 text-slate-300 border-white/15 hover:bg-slate-700';
+                }
                 return;
             }
 
+            if (!navigator.mediaDevices?.getUserMedia) {
+                guidanceText.textContent = 'Камера недоступна: нужен HTTPS и разрешение браузера';
+                return;
+            }
+
+            btnCameraToggle.disabled = true;
+            btnCameraToggle.textContent = 'Запуск…';
             try {
-                if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
-                    guidanceText.textContent = 'Камера недоступна в браузере';
-                    return;
-                }
                 const stream = await navigator.mediaDevices.getUserMedia({
+                    audio: false,
                     video: {
                         facingMode: { ideal: 'environment' },
-                        width: { ideal: 1280 },
-                        height: { ideal: 720 }
-                    },
-                    audio: false
+                        width: { ideal: 1280, max: 1920 },
+                        height: { ideal: 720, max: 1080 },
+                        frameRate: { ideal: 24, max: 30 }
+                    }
                 });
+                // Если за время запроса пользователь уже вошёл в AR — освобождаем камеру.
+                if (renderer.xr.isPresenting) {
+                    stream.getTracks().forEach(track => track.stop());
+                    guidanceText.textContent = 'В AR отдельная камера отключена во избежание конфликта';
+                    return;
+                }
                 appState.cameraStream = stream;
-                appState.cameraEnabled = true;
                 cameraFeedEl.srcObject = stream;
                 cameraFeedEl.style.display = 'block';
-                await cameraFeedEl.play().catch(() => {});
-
-                btnCameraToggle.textContent = 'Камера ВКЛ';
+                cameraFeedEl.style.transform = `scale(${appState.cameraZoom})`;
+                await new Promise((resolve, reject) => {
+                    if (cameraFeedEl.readyState >= 2) return resolve();
+                    cameraFeedEl.onloadedmetadata = () => resolve();
+                    cameraFeedEl.onerror = () => reject(new Error('Не удалось получить видеокадр'));
+                    setTimeout(() => reject(new Error('Камера не передала изображение за 8 секунд')), 8000);
+                });
+                await cameraFeedEl.play();
+                appState.cameraEnabled = true;
+                cameraZoomPanel.classList.remove('hidden');
+                btnCameraToggle.textContent = 'Камера ВЫКЛ';
                 btnCameraToggle.className = 'ml-auto shrink-0 rounded-full px-2 py-0.5 text-[10px] font-bold border transition-all bg-emerald-500/25 text-emerald-300 border-emerald-400/40 hover:bg-emerald-500/35';
+                guidanceText.textContent = 'Камера включена';
+                const track = stream.getVideoTracks()[0];
+                if (track) track.onended = () => {
+                    if (appState.cameraStream === stream) setCameraEnabled(false);
+                };
             } catch (err) {
-                await setCameraEnabled(false);
-                guidanceText.textContent = 'Доступ к камере отклонен';
+                if (appState.cameraStream) {
+                    appState.cameraStream.getTracks().forEach(track => track.stop());
+                    appState.cameraStream = null;
+                }
+                cameraFeedEl.pause();
+                cameraFeedEl.srcObject = null;
+                cameraFeedEl.style.display = 'none';
+                appState.cameraEnabled = false;
+                cameraZoomPanel.classList.add('hidden');
+                btnCameraToggle.textContent = 'Камера ВКЛ';
+                btnCameraToggle.className = 'ml-auto shrink-0 rounded-full px-2 py-0.5 text-[10px] font-bold border transition-all bg-slate-800/90 text-slate-300 border-white/15 hover:bg-slate-700';
+                guidanceText.textContent = `Ошибка камеры: ${err?.message || 'нет доступа'}`;
+            } finally {
+                btnCameraToggle.disabled = false;
             }
         }
+
+        cameraZoomInput.addEventListener('input', (event) => {
+            setCameraZoom(event.target.value);
+        });
 
         btnCameraToggle.addEventListener('click', async () => {
             if (navigator.vibrate) navigator.vibrate(20);
@@ -1325,7 +1409,7 @@
                 }
                 return;
             }
-            setCameraEnabled(!appState.cameraEnabled);
+            await setCameraEnabled(!appState.cameraEnabled);
         });
 
         modeButtons.forEach((btn) => {
