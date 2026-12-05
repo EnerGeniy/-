@@ -708,6 +708,15 @@
         }
 
         function startARSession() {
+            // В AR фон страницы и WebGL должны быть прозрачными:
+            // изображение реального мира формирует XRViewer, а не HTML-видеопоток.
+            document.documentElement.style.backgroundColor = 'transparent';
+            document.body.style.backgroundColor = 'transparent';
+            renderer.setClearColor(0x000000, 0);
+            renderer.setClearAlpha(0);
+            renderer.domElement.style.background = 'transparent';
+            scene.background = null;
+
             const sessionInit = {
                 requiredFeatures: ['hit-test'],
                 optionalFeatures: ['dom-overlay', 'local-floor'],
@@ -726,7 +735,10 @@
                 btnCameraToggle.disabled = false;
                 btnCameraToggle.textContent = 'Камера ВЫКЛ';
                 btnCameraToggle.title = 'Выключить камеру и завершить AR-сессию. В WebXR камера и AR-трекинг управляются вместе.';
-                guidanceText.textContent = `AR запущен; режим камеры: ${session.environmentBlendMode || 'определяется XRViewer'}. Если вместо изображения чёрный экран — проверь разрешение камеры в XRViewer.`;
+                const blendMode = session.environmentBlendMode || 'не сообщён XRViewer';
+                guidanceText.textContent = blendMode === 'opaque'
+                    ? 'XRViewer запустил непрозрачный режим (opaque): прозрачный фон не поддерживается этой AR-сессией. Проверь режим AR/доступ к камере в XRViewer.'
+                    : `AR запущен; композитинг: ${blendMode}. Фон WebGL прозрачный — изображение реального мира должен выводить XRViewer.`;
                 btnCameraToggle.className = 'ml-auto shrink-0 rounded-full px-2 py-0.5 text-[10px] font-bold border bg-red-500/20 text-red-200 border-red-400/40';
                 session.addEventListener('end', () => {
                     btnCameraToggle.disabled = false;
@@ -746,6 +758,11 @@
                     });
                     setCameraEnabled(false);
                     renderer.setAnimationLoop(null);
+                    // Возвращаем оформление стартового экрана после завершения AR.
+                    document.documentElement.style.backgroundColor = '';
+                    document.body.style.backgroundColor = '';
+                    renderer.setClearColor(0x000000, 0);
+                    renderer.setClearAlpha(0);
                 });
 
                 introScreen.classList.add('hidden');
