@@ -36,52 +36,35 @@
             -webkit-user-select: none;
             touch-action: manipulation;
         }
-        #camera-feed {
-            z-index: 0;
+        /* Полноэкранный слой камеры для iPhone Safari / XRViewer */
+        #camera-stage {
+            position: fixed !important;
+            inset: 0 !important;
+            width: 100% !important;
+            height: 100% !important;
+            height: 100dvh !important;
+            overflow: hidden !important;
+            z-index: 0 !important;
+            display: none;
             background: #060911;
-            transform: scale(1);
-            transform-origin: center center;
-        }
-        #canvas-container {
-            position: fixed;
-            inset: 0;
-            z-index: 1;
-            background: transparent;
             pointer-events: none;
         }
-        #canvas-container canvas {
-            display: block;
-            width: 100%;
-            height: 100%;
-            background: transparent !important;
-        }
-        #camera-zoom-panel {
-            width: min(92vw, 360px);
-            background: rgba(8, 13, 24, .78);
-            backdrop-filter: blur(8px);
-            -webkit-backdrop-filter: blur(8px);
-        }
-        /* Фоновое видео камеры при включении режима "Камера" (экономный режим по умолчанию выключен) */
-        /* Камера всегда занимает весь экран; 3D-холст остаётся прозрачным слоем сверху. */
         #camera-feed {
-            position: fixed !important;
-            top: 0 !important;
-            left: 0 !important;
-            right: 0 !important;
-            bottom: 0 !important;
-            width: 100vw !important;
-            height: 100vh !important;
-            height: 100dvh !important;
-            min-width: 100vw !important;
-            min-height: 100vh !important;
+            position: absolute !important;
+            inset: 0 !important;
+            display: block;
+            width: 100% !important;
+            height: 100% !important;
+            min-width: 100% !important;
+            min-height: 100% !important;
             max-width: none !important;
             max-height: none !important;
             object-fit: cover !important;
             object-position: center center !important;
-            z-index: 0 !important;
-            display: none;
-            pointer-events: none;
+            transform: scale(1);
+            transform-origin: center center;
             background: #060911;
+            pointer-events: none;
         }
         #canvas-container {
             position: fixed !important;
@@ -98,6 +81,12 @@
             width: 100% !important;
             height: 100% !important;
             background: transparent !important;
+        }
+        #camera-zoom-panel {
+            width: min(92vw, 360px);
+            background: rgba(8, 13, 24, .78);
+            backdrop-filter: blur(8px);
+            -webkit-backdrop-filter: blur(8px);
         }
         #dom-overlay {
             position: fixed;
@@ -136,8 +125,10 @@
 </head>
 <body>
 
-    <!-- Опциональный видеопоток камеры (выключен по умолчанию для экономии батареи и нагрева) -->
-    <video id="camera-feed" playsinline autoplay muted></video>
+    <!-- Полноэкранный слой камеры; видео находится под прозрачной 3D-сценой -->
+    <div id="camera-stage" aria-hidden="true">
+        <video id="camera-feed" playsinline autoplay muted></video>
+    </div>
 
     <!-- 3D Холст Three.js / WebXR -->
     <div id="canvas-container"></div>
@@ -155,7 +146,7 @@
                 AR Угломер Pro 3D
             </h1>
             <p class="text-slate-400 text-xs leading-relaxed mb-5">
-                Безрамочный сканер углов на базе LiDAR: 9 лучей на плоскость, линии сканирования с красными маркерами, автозахват потолка/пола и дуги углов прямо в кадре.
+                Измерение углов в AR через XRViewer и отдельная проверка камеры с полноэкранной 3D-схемой.
             </p>
 
             <div class="bg-slate-900/90 border border-slate-800 rounded-2xl p-3.5 text-left space-y-2 mb-5 text-xs text-slate-300">
@@ -174,7 +165,7 @@
             </div>
 
             <div id="xr-warning" class="hidden bg-amber-950/75 border border-amber-500/40 text-amber-200 p-3 rounded-xl mb-4 text-[11px] leading-relaxed">
-                WebXR AR недоступен в текущем браузере. На iPhone откройте страницу через <b>WebXR Viewer</b> или запустите 3D-симулятор.
+                WebXR AR недоступен в текущем браузере. На iPhone откройте страницу через <b>WebXR Viewer</b>. Для проверки камеры используйте кнопку «Проверить камеру и 3D-схему».
             </div>
         </div>
 
@@ -183,7 +174,7 @@
                 Запустить LiDAR-сканер
             </button>
             <button id="btn-start-sim" class="w-full bg-slate-800 hover:bg-slate-700 active:scale-[0.98] text-slate-200 font-semibold py-3 px-6 rounded-2xl text-xs border border-slate-700 transition-all">
-                Демо-симулятор угла (стены + потолок)
+                Проверить камеру и 3D-схему
             </button>
         </div>
     </div>
@@ -201,8 +192,8 @@
                 <span id="badge-third-plane" class="hidden font-semibold text-emerald-300 shrink-0">• Потолок</span>
                 <span class="text-white/25">|</span>
                 <span id="guidance-text" class="text-slate-300 truncate">Наведите на угол</span>
-                <button id="btn-camera-toggle" type="button" class="ml-auto shrink-0 rounded-full px-2 py-0.5 text-[10px] font-bold border transition-all bg-slate-800/90 text-slate-300 border-white/15 hover:bg-slate-700" title="Переключить видеопоток камеры">
-                    Без камеры
+                <button id="btn-camera-toggle" type="button" class="ml-auto shrink-0 rounded-full px-2 py-0.5 text-[10px] font-bold border transition-all bg-slate-800/90 text-slate-300 border-white/15 hover:bg-slate-700" title="Включить или выключить изображение камеры">
+                    Камера ВКЛ
                 </button>
             </div>
             <div id="camera-zoom-panel" class="hidden pointer-auto mt-1 rounded-xl border border-white/15 px-3 py-2 shadow-lg">
@@ -294,6 +285,7 @@
         const guidanceText = document.getElementById('guidance-text');
         const btnCameraToggle = document.getElementById('btn-camera-toggle');
         const cameraFeedEl = document.getElementById('camera-feed');
+        const cameraStageEl = document.getElementById('camera-stage');
         const cameraZoomPanel = document.getElementById('camera-zoom-panel');
         const cameraZoomInput = document.getElementById('camera-zoom');
         const cameraZoomValue = document.getElementById('camera-zoom-value');
@@ -735,7 +727,7 @@
                 btnCameraToggle.className = 'ml-auto shrink-0 rounded-full px-2 py-0.5 text-[10px] font-bold border bg-red-500/20 text-red-200 border-red-400/40';
                 session.addEventListener('end', () => {
                     btnCameraToggle.disabled = false;
-                    btnCameraToggle.textContent = 'Без камеры';
+                    btnCameraToggle.textContent = 'Камера ВКЛ';
                     btnCameraToggle.title = 'Включить камеру в режиме симулятора';
                     btnCameraToggle.className = 'ml-auto shrink-0 rounded-full px-2 py-0.5 text-[10px] font-bold border transition-all bg-slate-800/90 text-slate-300 border-white/15 hover:bg-slate-700';
                     introScreen.classList.remove('hidden');
@@ -761,13 +753,13 @@
                 }).catch(async (err) => {
                     try { await session.end(); } catch (_) {}
                     btnCameraToggle.disabled = false;
-                    btnCameraToggle.textContent = 'Без камеры';
+                    btnCameraToggle.textContent = 'Камера ВКЛ';
                     xrWarning.textContent = 'Не удалось подключить AR-камеру: ' + (err?.message || 'ошибка WebXR');
                     xrWarning.classList.remove('hidden');
                 });
             }).catch((err) => {
                 btnCameraToggle.disabled = false;
-                btnCameraToggle.textContent = 'Без камеры';
+                btnCameraToggle.textContent = 'Камера ВКЛ';
                 btnCameraToggle.title = 'Включить камеру в режиме симулятора';
                 btnCameraToggle.className = 'ml-auto shrink-0 rounded-full px-2 py-0.5 text-[10px] font-bold border transition-all bg-slate-800/90 text-slate-300 border-white/15 hover:bg-slate-700';
                 xrWarning.textContent = 'Ошибка запуска AR: ' + err.message;
@@ -1345,7 +1337,7 @@
                 }
                 cameraFeedEl.pause();
                 cameraFeedEl.srcObject = null;
-                cameraFeedEl.style.display = 'none';
+                cameraStageEl.style.display = 'none';
                 cameraZoomPanel.classList.add('hidden');
                 setCameraZoom(1);
                 btnCameraToggle.textContent = renderer.xr.isPresenting ? 'Завершить AR' : 'Камера ВКЛ';
@@ -1380,7 +1372,7 @@
                 }
                 appState.cameraStream = stream;
                 cameraFeedEl.srcObject = stream;
-                cameraFeedEl.style.display = 'block';
+                cameraStageEl.style.display = 'block';
                 cameraFeedEl.style.transform = `scale(${appState.cameraZoom})`;
                 await new Promise((resolve, reject) => {
                     if (cameraFeedEl.readyState >= 2) return resolve();
@@ -1405,7 +1397,7 @@
                 }
                 cameraFeedEl.pause();
                 cameraFeedEl.srcObject = null;
-                cameraFeedEl.style.display = 'none';
+                cameraStageEl.style.display = 'none';
                 appState.cameraEnabled = false;
                 cameraZoomPanel.classList.add('hidden');
                 btnCameraToggle.textContent = 'Камера ВКЛ';
@@ -1420,9 +1412,12 @@
             setCameraZoom(event.target.value);
         });
         function fitCameraVideo() {
-            if (!cameraFeedEl) return;
-            cameraFeedEl.style.width = window.innerWidth + 'px';
-            cameraFeedEl.style.height = window.innerHeight + 'px';
+            if (!cameraStageEl) return;
+            // Не задаём видео фиксированные пиксельные размеры: на iOS это
+            // может ограничивать слой областью первого кадра. Размером управляет
+            // полноэкранный контейнер через inset:0 и 100dvh.
+            cameraStageEl.style.width = '100%';
+            cameraStageEl.style.height = '100dvh';
         }
         window.addEventListener('resize', fitCameraVideo, { passive: true });
         window.addEventListener('orientationchange', () => {
@@ -1530,13 +1525,16 @@
         // 11. ДЕМО-СИМУЛЯТОР УГЛА (2 СТЕНЫ + ПОТОЛОК, КАК НА СХЕМЕ)
         // =========================================================================
         let simulatorInputBound = false;
-        function startSimulatorMode() {
+        async function startSimulatorMode() {
             if (appState.isSimulator) return;
             appState.isSimulator = true;
             appState.simShowCeiling = false; // Третий сканер включается только когда потолок/пол в кадре
             introScreen.classList.add('hidden');
             domOverlay.classList.remove('hidden');
             domOverlay.classList.add('flex');
+            // При входе в этот режим сразу запрашиваем настоящую камеру:
+            // пользователю больше не нужно искать её в дополнительной кнопке.
+            await setCameraEnabled(true);
 
             simGroup = new THREE.Group();
             scene.add(simGroup);
